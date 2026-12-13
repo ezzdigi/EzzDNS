@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var tmo: Spinner
     private lateinit var thr: Spinner
     private lateinit var cty: Spinner
+    private lateinit var src: Spinner
     private lateinit var gauge: SpeedGauge
     private lateinit var phaseTv: TextView
     private lateinit var pingTv: TextView
@@ -73,6 +74,7 @@ class MainActivity : Activity() {
     private val meta = ConcurrentHashMap<String, String>()
     @Volatile private var busy = false
     private val speedBusy = AtomicBoolean(false)
+    private val fetching = AtomicBoolean(false)
     @Volatile private var speedCancel = false
     private val countries = linkedMapOf(
         "ترکیه" to "tr", "ایران" to "ir", "آلمان" to "de", "هلند" to "nl", "ارمنستان" to "am",
@@ -109,7 +111,7 @@ class MainActivity : Activity() {
         text = t; setTextColor(WHITE); isAllCaps = false; textSize = 11f
         background = rip(CARD2, 10)
         minHeight = 0; minimumHeight = dp(34); minWidth = 0; minimumWidth = 0
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+        setPadding(dp(12), dp(4), dp(12), dp(4))
         setOnClickListener { f() }
     }
 
@@ -174,8 +176,8 @@ class MainActivity : Activity() {
     private fun linkBtn(t: String, url: String) = Button(this).apply {
         text = t; setTextColor(WHITE); isAllCaps = false; textSize = 13f; setSingleLine()
         background = rip(ACC2, 12)
-        minHeight = 0; minimumHeight = dp(42); minWidth = 0; minimumWidth = 0
-        setPadding(dp(6), dp(6), dp(6), dp(6))
+        minHeight = 0; minimumHeight = dp(38); minWidth = 0; minimumWidth = 0
+        setPadding(dp(14), dp(6), dp(14), dp(6))
         setOnClickListener { openLink(url) }
     }
 
@@ -198,26 +200,23 @@ class MainActivity : Activity() {
         }
         setContentView(root)
 
-        // کادر بالا: نام + دکمه‌ی سایت و کانال تلگرام
+        // کادر بالا: نام برنامه + دکمه‌ی «سایت» و «تلگرام» (فقط اسم، بدون آدرس)
         val head = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = bg(CARD, 16, CARD2)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = bg(CARD, 16, CARD2); setPadding(dp(14), dp(8), dp(10), dp(8))
         }
         head.addView(TextView(this).apply {
-            text = "EzzDNS"; textSize = 22f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
-        })
-        head.addView(txt("تست، اتصال و سرعت DNS", 12f, MUT))
-        val links = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 10) }
-        links.addView(linkBtn("🌐 ezzdigi.com", "https://ezzdigi.com"),
-            LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
-        links.addView(linkBtn("✈️ t.me/ezzdigii", "https://t.me/ezzdigii"),
-            LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
-        head.addView(links)
+            text = "EzzDNS"; textSize = 20f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(linkBtn("🌐 سایت", "https://ezzdigi.com"),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
+        head.addView(linkBtn("✈️ تلگرام", "https://t.me/ezzdigii"),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
         root.addView(head, lp())
 
         // نوار تب‌ها
-        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(8)) }
-        val titles = listOf("🧪 تست", "📋 لیست DNS", "⚡ اتصال و سرعت")
+        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(6)) }
+        val titles = listOf("🧪 تست", "📂 لیست ورودی", "⚡ اتصال و سرعت")
         tabBtns = titles.mapIndexed { i, t ->
             Button(this).apply {
                 text = t; isAllCaps = false; textSize = 13f; setSingleLine()
@@ -233,82 +232,100 @@ class MainActivity : Activity() {
 
         val frame = FrameLayout(this)
         root.addView(frame, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        val (sv1, p1) = newPage()
+        // صفحه‌ی اول ثابت است (ScrollView ندارد)؛ فقط خودِ لیست نتایج داخل کادر خودش اسکرول می‌شود
+        val main = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(8)) }
         val (sv2, p2) = newPage()
         val (sv3, p3) = newPage()
-        pages = listOf(sv1, sv2, sv3)
+        pages = listOf(main, sv2, sv3)
         pages.forEach { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
 
-        buildTestPage(p1)
-        buildListPage(p2)
+        buildMainPage(main)
+        buildInputPage(p2)
         buildConnectPage(p3)
         select(0)
     }
 
-    // ---------- تب ۱: تست ----------
-    private fun buildTestPage(p: LinearLayout) {
+    // ---------- تب ۱: تست + نتایج (ثابت) ----------
+    private fun buildMainPage(p: LinearLayout) {
+        // دامنه‌ی تست (دستی) + پیشنهادها
+        val dRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = lp(top = 2) }
+        domEt = et("دامنه‌ی تست؛ مثلاً example.com").apply { setSingleLine(); setText("google.com") }
+        dRow.addView(domEt, LinearLayout.LayoutParams(0, WRAP, 2f).apply { topMargin = dp(8) })
+        val presets = listOf("پیشنهاد", "google.com", "youtube.com", "instagram.com", "github.com")
+        val ps = spin(presets)
+        ps.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(a: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (pos > 0) { domEt.setText(presets[pos]); ps.setSelection(0) }
+            }
+            override fun onNothingSelected(a: AdapterView<*>?) {}
+        }
+        dRow.addView(ps, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6); topMargin = dp(8) })
+        p.addView(dRow)
+
+        v4 = CheckBox(this).apply { text = "IPv4"; isChecked = true; setTextColor(WHITE) }
+        v6 = CheckBox(this).apply { text = "IPv6"; isChecked = true; setTextColor(WHITE) }
+        p.addView(LinearLayout(this).apply { layoutParams = lp(top = 2); addView(v4); addView(v6) })
+
+        // منبع + کشور
+        src = spin(listOf("🌍 همه‌ی منابع", "public-dns (کشور)", "لیست‌های جهانی", "DNS معروف"))
+        cty = spin(countries.keys.toList())
+        val sRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
+        sRow.addView(src, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6); topMargin = dp(6) })
+        sRow.addView(cty, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6); topMargin = dp(6) })
+        p.addView(sRow)
+        p.addView(btn("🌍 دریافت DNS سالم و تست", ACC2, 8) { fetchDns() })
+
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            progressTintList = ColorStateList.valueOf(ACC); layoutParams = lp(top = 8)
+        }
+        p.addView(bar)
+        status = txt("آماده", 13f); status.layoutParams = lp(top = 2)
+        p.addView(status)
+
+        // سرتیتر نتایج + کپی/ذخیره
+        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = lp(top = 8) }
+        listInfo = txt("DNSهای سالم با ms اینجا نشان داده می‌شوند", 12f, MUT)
+        hdr.addView(listInfo, LinearLayout.LayoutParams(0, WRAP, 1f))
+        hdr.addView(chip("کپی") {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dns", ips()))
+            Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
+        hdr.addView(chip("ذخیره txt") {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_TITLE, "healthy-dns.txt"), 1)
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
+        p.addView(hdr)
+
+        // لیست نتایج: بقیه‌ی صفحه را پر می‌کند
+        out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val sv = ScrollView(this).apply { addView(out); overScrollMode = View.OVER_SCROLL_NEVER }
+        p.addView(sv, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
+    }
+
+    // ---------- تب ۲: لیست ورودی (متن / فایل txt) ----------
+    private fun buildInputPage(p: LinearLayout) {
         p.addView(lab("لیست DNS (هر خط یک آی‌پی؛ IPv4 یا IPv6)", 6))
-        box = et("8.8.8.8\n1.1.1.1\n...").apply { minLines = 6; gravity = Gravity.TOP or Gravity.START }
+        box = et("8.8.8.8\n1.1.1.1\n...").apply { minLines = 8; gravity = Gravity.TOP or Gravity.START }
         p.addView(box)
         p.addView(btn("📂 وارد کردن فایل txt") {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE), 2)
         })
-        v4 = CheckBox(this).apply { text = "IPv4"; isChecked = true; setTextColor(WHITE) }
-        v6 = CheckBox(this).apply { text = "IPv6"; isChecked = true; setTextColor(WHITE) }
-        p.addView(LinearLayout(this).apply { layoutParams = lp(top = 6); addView(v4); addView(v6) })
-
-        p.addView(lab("دامنه‌ی تست (دستی بنویس یا یکی را انتخاب کن)"))
-        domEt = et("example.com").apply { setSingleLine(); setText("google.com") }
-        p.addView(domEt)
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 8) }
-        listOf("google.com", "youtube.com", "instagram.com").forEachIndexed { i, d ->
-            chips.addView(chip(d) { domEt.setText(d) },
-                LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(6) })
-        }
-        p.addView(chips)
-
         p.addView(lab("مهلت (ثانیه)")); tmo = spin(listOf("1", "2", "3", "5"), 1); p.addView(tmo)
         p.addView(lab("تعداد تست هم‌زمان")); thr = spin(listOf("20", "50", "100"), 1); p.addView(thr)
         p.addView(btn("▶ شروع تست لیست", ACC2, 14) {
-            if (!busy) { val d = domainOrToast(); if (d != null) start(parse(box.text.toString()), d) }
+            if (!busy) {
+                val d = domainOrToast()
+                if (d != null) { select(0); start(parse(box.text.toString()), d) }
+            }
         })
-
-        p.addView(lab("DNS کشورها (فقط سالم‌ها بر اساس لوکیشن)", 20))
-        cty = spin(countries.keys.toList()); p.addView(cty)
-        p.addView(btn("🌍 دریافت سالم‌های کشور و تست", ACC2) { byCountry() })
-
-        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            progressTintList = ColorStateList.valueOf(ACC); layoutParams = lp(top = 14)
-        }
-        p.addView(bar)
-        status = txt("آماده"); status.layoutParams = lp(top = 4)
-        p.addView(status)
-        p.addView(btn("📋 نمایش لیست DNSهای سالم") { select(1) })
-    }
-
-    // ---------- تب ۲: لیست DNS ----------
-    private fun buildListPage(p: LinearLayout) {
-        listInfo = txt("هنوز تستی انجام نشده. از تب «تست» شروع کن.", 13f, MUT)
-        listInfo.layoutParams = lp(top = 6)
-        p.addView(listInfo)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 4) }
-        row.addView(btn("کپی همه", CARD2, 0) {
-            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dns", ips()))
-            Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show()
-        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
-        row.addView(btn("ذخیره txt", CARD2, 0) {
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE)
-                .putExtra(Intent.EXTRA_TITLE, "healthy-dns.txt"), 1)
-        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
-        p.addView(row)
-        out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        p.addView(out)
+        p.addView(txt("دامنه‌ی تست و انتخاب IPv4/IPv6 از تب «تست» خوانده می‌شود و نتیجه‌ها همان‌جا (با ms) نمایش داده می‌شوند.", 12f, MUT)
+            .apply { layoutParams = lp(top = 8) })
     }
 
     // ---------- تب ۳: اتصال و سرعت ----------
     private fun buildConnectPage(p: LinearLayout) {
         p.addView(lab("اتصال واقعی به DNS", 6))
-        conn = et("آی‌پی DNS؛ یا در تب لیست روی یکی بزن").apply { setSingleLine() }
+        conn = et("آی‌پی DNS؛ یا در تب تست روی یکی بزن").apply { setSingleLine() }
         p.addView(conn)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
         row.addView(btn("🔌 اتصال", ACC2) { connect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
@@ -389,13 +406,22 @@ class MainActivity : Activity() {
         return d
     }
 
-    private fun parse(text: String): List<String> {
-        val r = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}\b|[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}""")
-        return r.findAll(text).map { it.value }.distinct()
-            .filter { if (it.contains(':')) v6.isChecked && it.any { c -> c != ':' } else v4.isChecked }.toList()
+    private val ipRegex = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}\b|[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}""")
+
+    private fun extractIps(text: String): List<String> =
+        ipRegex.findAll(text).map { it.value }.filter { !it.contains(':') || it.any { c -> c != ':' } }.distinct().toList()
+
+    // فیلتر IPv4/IPv6 طبق چک‌باکس‌ها (فقط از ترد UI صدا زده شود)
+    private fun parse(text: String): List<String> =
+        extractIps(text).filter { if (it.contains(':')) v6.isChecked else v4.isChecked }
+
+    // ---------- منابع DNS ----------
+    private fun httpText(u: String): String {
+        val c = URL(u).openConnection() as HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 25000
+        return c.inputStream.bufferedReader().use { it.readText() }
     }
 
-    // ---------- دریافت DNSهای سالم کشور از public-dns.info ----------
     private fun csv(line: String): List<String> {
         val r = ArrayList<String>(); val sb = StringBuilder(); var q = false
         for (ch in line) {
@@ -409,40 +435,109 @@ class MainActivity : Activity() {
         return r
     }
 
-    private fun byCountry() {
+    // منبع ۱: public-dns.info بر اساس کشور؛ فقط بدون خطا و پایداری ۹۰٪+، مرتب از پایدارترین
+    private fun fromPublicDns(cc: String, limit: Int): List<String> {
+        val lines = httpText("https://public-dns.info/nameserver/$cc.csv").lines().filter { it.isNotBlank() }
+        val head = csv(lines.first())
+        val ii = head.indexOf("ip_address").let { if (it < 0) 0 else it }
+        val ri = head.indexOf("reliability")
+        val ei = head.indexOf("error")
+        val ci = head.indexOf("city")
+        val oi = head.indexOf("as_org")
+        val rows = lines.drop(1).map { csv(it) }.filter { r ->
+            r.size > ii && (ei < 0 || r.getOrNull(ei).isNullOrBlank()) &&
+                (ri < 0 || (r.getOrNull(ri)?.toDoubleOrNull() ?: 0.0) >= 0.9)
+        }.sortedByDescending { r -> if (ri >= 0) (r.getOrNull(ri)?.toDoubleOrNull() ?: 0.0) else 0.0 }
+        rows.forEach { r ->
+            val info = listOf(ci, oi).mapNotNull { k -> r.getOrNull(k)?.trim() }
+                .filter { it.isNotEmpty() }.joinToString(" · ")
+            if (info.isNotEmpty()) meta[r[ii].trim()] = info
+        }
+        return rows.map { it[ii].trim() }.take(limit)
+    }
+
+    // منبع ۲: لیست‌های جهانی (بدون در نظر گرفتن کشور)؛ از هر لیست یک نمونه‌ی تصادفی
+    private val globalLists = listOf(
+        Triple("https://raw.githubusercontent.com/trickest/resolvers/main/resolvers-trusted.txt", 40, "Trickest (معتبر)"),
+        Triple("https://raw.githubusercontent.com/trickest/resolvers/main/resolvers.txt", 60, "Trickest"),
+        Triple("https://raw.githubusercontent.com/blacklanternsecurity/public-dns-servers/master/nameservers.txt", 60, "BlackLantern"),
+        Triple("https://raw.githubusercontent.com/blechschmidt/massdns/master/lists/resolvers.txt", 40, "MassDNS"),
+        Triple("https://public-dns.info/nameservers.txt", 60, "public-dns")
+    )
+
+    // خروجی: لیست آی‌پی‌ها و تعداد منابعی که جواب دادند
+    private fun fromGlobal(scale: Double): Pair<List<String>, Int> {
+        val all = ArrayList<String>(); var ok = 0
+        for ((u, n, name) in globalLists) {
+            try {
+                val ips = extractIps(httpText(u)).shuffled().take((n * scale).toInt().coerceAtLeast(10))
+                ips.forEach { if (!meta.containsKey(it)) meta[it] = name }
+                all.addAll(ips); ok++
+            } catch (e: Exception) { }
+        }
+        return all to ok
+    }
+
+    // منبع ۳: DNSهای معروف و آماده (همیشه در دسترس، بدون اینترنت برای دریافت)
+    private fun builtin(cc: String): List<Pair<String, String>> {
+        val g = listOf(
+            "8.8.8.8" to "Google", "8.8.4.4" to "Google", "1.1.1.1" to "Cloudflare", "1.0.0.1" to "Cloudflare",
+            "9.9.9.9" to "Quad9", "149.112.112.112" to "Quad9", "208.67.222.222" to "OpenDNS", "208.67.220.220" to "OpenDNS",
+            "94.140.14.14" to "AdGuard", "94.140.15.15" to "AdGuard", "185.228.168.9" to "CleanBrowsing", "185.228.169.9" to "CleanBrowsing",
+            "76.76.2.0" to "Control D", "76.76.10.0" to "Control D", "64.6.64.6" to "Verisign", "64.6.65.6" to "Verisign",
+            "4.2.2.1" to "Level3", "4.2.2.2" to "Level3", "156.154.70.1" to "Neustar", "156.154.71.1" to "Neustar",
+            "91.239.100.100" to "UncensoredDNS", "89.233.43.71" to "UncensoredDNS", "84.200.69.80" to "DNS.Watch", "84.200.70.40" to "DNS.Watch",
+            "2001:4860:4860::8888" to "Google", "2001:4860:4860::8844" to "Google", "2606:4700:4700::1111" to "Cloudflare",
+            "2606:4700:4700::1001" to "Cloudflare", "2620:fe::fe" to "Quad9", "2620:fe::9" to "Quad9",
+            "2620:119:35::35" to "OpenDNS", "2a10:50c0::ad1:ff" to "AdGuard", "2a10:50c0::ad2:ff" to "AdGuard"
+        )
+        val local = when (cc) {
+            "ir" -> listOf("178.22.122.100" to "Shecan", "185.51.200.2" to "Shecan", "78.157.42.100" to "Electro", "78.157.42.101" to "Electro",
+                "185.55.226.26" to "Begzar", "185.55.225.25" to "Begzar", "5.202.100.100" to "Pishgaman", "5.202.100.101" to "Pishgaman")
+            "tr" -> listOf("195.175.39.39" to "Türk Telekom", "195.175.39.40" to "Türk Telekom")
+            "ru" -> listOf("77.88.8.8" to "Yandex", "77.88.8.1" to "Yandex", "77.88.8.88" to "Yandex")
+            else -> emptyList()
+        }
+        return local + g
+    }
+
+    private fun fetchDns() {
         if (busy) return
         val d = domainOrToast() ?: return
+        if (!fetching.compareAndSet(false, true)) return
+        val s = src.selectedItemPosition
         val cc = countries[cty.selectedItem as String]!!
-        status.text = "در حال دریافت لیست سالم‌ها..."
+        status.text = "در حال دریافت DNS..."
         Thread {
+            val cand = LinkedHashSet<String>()
+            var okCount = 0
             try {
-                val c = URL("https://public-dns.info/nameserver/$cc.csv").openConnection() as HttpURLConnection
-                c.connectTimeout = 10000; c.readTimeout = 20000
-                val lines = c.inputStream.bufferedReader().use { it.readText() }.lines().filter { it.isNotBlank() }
-                val head = csv(lines.first())
-                val ii = head.indexOf("ip_address").let { if (it < 0) 0 else it }
-                val ri = head.indexOf("reliability")
-                val ei = head.indexOf("error")
-                val ci = head.indexOf("city")
-                val oi = head.indexOf("as_org")
-                // فقط ردیف‌های بدون خطا و با پایداری ۹۰٪ به بالا، مرتب از پایدارترین
-                val rows = lines.drop(1).map { csv(it) }.filter { r ->
-                    r.size > ii && (ei < 0 || r.getOrNull(ei).isNullOrBlank()) &&
-                        (ri < 0 || (r.getOrNull(ri)?.toDoubleOrNull() ?: 0.0) >= 0.9)
-                }.sortedByDescending { r -> if (ri >= 0) (r.getOrNull(ri)?.toDoubleOrNull() ?: 0.0) else 0.0 }
-                rows.forEach { r ->
-                    val info = listOf(ci, oi).mapNotNull { k -> r.getOrNull(k)?.trim() }
-                        .filter { it.isNotEmpty() }.joinToString(" · ")
-                    if (info.isNotEmpty()) meta[r[ii].trim()] = info
+                if (s == 0 || s == 3) {
+                    builtin(cc).forEach { (ip, nm) -> cand.add(ip); meta[ip] = nm }
+                    okCount++
                 }
-                val all = rows.map { it[ii].trim() }
+                if (s == 0 || s == 1) {
+                    runOnUiThread { status.text = "دریافت از public-dns.info (کشور)..." }
+                    try { cand.addAll(fromPublicDns(cc, if (s == 0) 150 else 300)); okCount++ } catch (e: Exception) { }
+                }
+                if (s == 0 || s == 2) {
+                    runOnUiThread { status.text = "دریافت از لیست‌های جهانی..." }
+                    val (l, n) = fromGlobal(if (s == 0) 0.6 else 1.5)
+                    cand.addAll(l); okCount += n
+                }
+                val all = cand.toList()
                 runOnUiThread {
-                    val list = parse(all.joinToString("\n")).take(200)
-                    if (list.isEmpty()) { status.text = "DNS سالمی برای این کشور پیدا نشد"; return@runOnUiThread }
-                    box.setText(list.joinToString("\n")); start(list, d)
+                    val list = parse(all.joinToString("\n")).take(450)
+                    if (list.isEmpty()) {
+                        status.text = if (okCount == 0) "دریافت لیست ناموفق بود (اینترنت را چک کن)" else "DNS مناسبی پیدا نشد"
+                    } else {
+                        box.setText(list.joinToString("\n")); start(list, d)
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread { status.text = "دریافت لیست ناموفق بود (اینترنت را چک کن)" }
+            } finally {
+                fetching.set(false)
             }
         }.start()
     }
@@ -451,7 +546,6 @@ class MainActivity : Activity() {
     private fun start(list: List<String>, d: String) {
         if (list.isEmpty()) { status.text = "DNS مناسبی پیدا نشد"; return }
         busy = true; good.clear(); out.removeAllViews(); bar.max = list.size; bar.progress = 0
-        tabBtns[1].text = "📋 لیست DNS"
         listInfo.text = "در حال تست..."
         val t = (tmo.selectedItem as String).toInt() * 1000
         val w6 = v6.isChecked
@@ -475,7 +569,6 @@ class MainActivity : Activity() {
     private fun show() {
         out.removeAllViews()
         val s = good.sortedBy { it.second }
-        tabBtns[1].text = "📋 لیست DNS (${s.size})"
         listInfo.text = if (s.isEmpty()) "DNS سالمی پیدا نشد." else "${s.size} DNS سالم · روی هرکدام بزنی برای اتصال انتخاب می‌شود"
         s.forEach { (ip, ms) ->
             val row = LinearLayout(this).apply {
