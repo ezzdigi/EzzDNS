@@ -27,8 +27,8 @@ import kotlin.random.Random
 import org.json.JSONObject
 
 // ---- تنظیمات سرور اشتراک «DNS ویژه»: بعد از نصب سرور، آدرس‌ها را همین‌جا درست کن ----
-private const val VIP_API = "https://ezzdigi.com/vip/api.php"
-private const val VIP_ADMIN = "https://ezzdigi.com/vip/admin.html"
+private const val VIP_API = "https://ezzgame.ir/vip/api.php"
+private const val VIP_ADMIN = "https://ezzgame.ir/vip/admin.html"
 private const val VIP_BUY = "https://ezzdigi.com"
 
 class MainActivity : Activity() {
