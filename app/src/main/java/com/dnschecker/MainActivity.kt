@@ -76,6 +76,12 @@ class MainActivity : Activity() {
 
     // ---------- وضعیت ----------
     private var pending = ""
+    private var pendingName = ""
+    private var selectedIp: String? = null
+    private var selectedName = ""
+    private lateinit var connSel: TextView
+    private val mainBase = ConcurrentHashMap<String, String>()   // آی‌پی ← نام سرویس‌دهنده (برای نمایش اسم به جای کد)
+    private val vipBase = ConcurrentHashMap<String, String>()    // آی‌پی ← نام منطقه
     private var activeDns: String? = null
     private val good = CopyOnWriteArrayList<Pair<String, Int>>()
     private val meta = ConcurrentHashMap<String, String>()
@@ -184,10 +190,10 @@ class MainActivity : Activity() {
     }
 
     private fun linkBtn(t: String, url: String) = Button(this).apply {
-        text = t; setTextColor(WHITE); isAllCaps = false; textSize = 13f; setSingleLine()
+        text = t; setTextColor(WHITE); isAllCaps = false; textSize = 12f; setSingleLine()
         background = rip(ACC2, 12)
         minHeight = 0; minimumHeight = dp(38); minWidth = 0; minimumWidth = 0
-        setPadding(dp(14), dp(6), dp(14), dp(6))
+        setPadding(dp(10), dp(6), dp(10), dp(6))
         setOnClickListener { openLink(url) }
     }
 
@@ -217,7 +223,7 @@ class MainActivity : Activity() {
             background = bg(CARD, 16, CARD2); setPadding(dp(14), dp(8), dp(10), dp(8))
         }
         head.addView(TextView(this).apply {
-            text = "EzzDNS"; textSize = 20f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
+            text = "EzzDNS-GAMING"; textSize = 16f; setSingleLine(); setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         head.addView(linkBtn("🌐 سایت", "https://ezzdigi.com"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
@@ -256,8 +262,8 @@ class MainActivity : Activity() {
         buildInputPage(p2)
         buildVipPage(vipPage)
         buildConnectPage(p3)
-        mainT = TestTarget(good, out, bar, status, listInfo, meta)
-        vipT = TestTarget(vipGood, vOut, vBar, vStatus, vInfo, vipMeta)
+        mainT = TestTarget(good, out, bar, status, listInfo, meta, mainBase)
+        vipT = TestTarget(vipGood, vOut, vBar, vStatus, vInfo, vipMeta, vipBase)
         vipToken = vipPrefs.getString("token", null)
         vipRender()
         select(0)
@@ -301,19 +307,10 @@ class MainActivity : Activity() {
         status = txt("آماده", 13f); status.layoutParams = lp(top = 2)
         p.addView(status)
 
-        // سرتیتر نتایج + کپی/ذخیره
-        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = lp(top = 8) }
+        // سرتیتر نتایج
         listInfo = txt("DNSهای سالم با ms اینجا نشان داده می‌شوند", 12f, MUT)
-        hdr.addView(listInfo, LinearLayout.LayoutParams(0, WRAP, 1f))
-        hdr.addView(chip("کپی") {
-            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dns", ips()))
-            Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show()
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
-        hdr.addView(chip("ذخیره txt") {
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE)
-                .putExtra(Intent.EXTRA_TITLE, "healthy-dns.txt"), 1)
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
-        p.addView(hdr)
+        listInfo.layoutParams = lp(top = 8)
+        p.addView(listInfo)
 
         // لیست نتایج: بقیه‌ی صفحه را پر می‌کند
         out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -344,7 +341,10 @@ class MainActivity : Activity() {
     // ---------- تب ۳: اتصال و سرعت ----------
     private fun buildConnectPage(p: LinearLayout) {
         p.addView(lab("اتصال واقعی به DNS", 6))
-        conn = et("آی‌پی DNS؛ یا در تب تست روی یکی بزن").apply { setSingleLine() }
+        connSel = txt("هنوز DNSای انتخاب نشده؛ در تب تست یا DNS ویژه روی یکی بزن", 13f, MUT)
+        connSel.layoutParams = lp(top = 6)
+        p.addView(connSel)
+        conn = et("یا آی‌پی DNS دلخواه خودت را بنویس").apply { setSingleLine() }
         p.addView(conn)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
         row.addView(btn("🔌 اتصال", ACC2) { connect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
@@ -377,28 +377,29 @@ class MainActivity : Activity() {
 
     // ---------- نتیجه‌ی انتخاب فایل ----------
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
-        if (req == 3) { if (res == RESULT_OK) go(pending); return }
+        if (req == 3) { if (res == RESULT_OK) go(pending, pendingName); return }
         val u: Uri = data?.data ?: return
         if (res != RESULT_OK) return
-        if (req == 1) contentResolver.openOutputStream(u)?.use { it.write(ips().toByteArray()) }
         if (req == 2) box.setText(contentResolver.openInputStream(u)?.bufferedReader()?.readText() ?: "")
     }
 
     // ---------- اتصال ----------
     private fun connect() {
-        val ip = conn.text.toString().trim()
+        val typed = conn.text.toString().trim()
+        val ip = if (typed.isNotEmpty()) typed else (selectedIp ?: "")
+        val label = if (typed.isNotEmpty()) typed else selectedName
         if (!Regex("[0-9a-fA-F:.]+").matches(ip) || ip.none { it == '.' || it == ':' }) {
-            Toast.makeText(this, "آی‌پی DNS معتبر وارد کن", Toast.LENGTH_SHORT).show(); return
+            Toast.makeText(this, "یک DNS از لیست انتخاب کن یا آی‌پی معتبر بنویس", Toast.LENGTH_SHORT).show(); return
         }
-        pending = ip
+        pending = ip; pendingName = label
         val i = VpnService.prepare(this)
-        if (i != null) startActivityForResult(i, 3) else go(ip)
+        if (i != null) startActivityForResult(i, 3) else go(ip, label)
     }
 
-    private fun go(ip: String) {
+    private fun go(ip: String, label: String) {
         startService(Intent(this, DnsVpnService::class.java).putExtra("dns", ip))
         activeDns = ip
-        connStatus.text = "متصل شد ✅ DNS فعال: $ip"
+        connStatus.text = "متصل شد ✅ DNS فعال: $label"
         connStatus.setTextColor(GREEN)
     }
 
@@ -408,8 +409,6 @@ class MainActivity : Activity() {
         connStatus.text = "اتصال قطع شد (DNS پیش‌فرض گوشی)"
         connStatus.setTextColor(MUT)
     }
-
-    private fun ips() = good.sortedBy { it.second }.joinToString("\n") { it.first }
 
     // ---------- دامنه‌ی دستی ----------
     private fun cleanDomain(s: String): String? {
@@ -532,7 +531,7 @@ class MainActivity : Activity() {
             var okCount = 0
             try {
                 if (s == 0 || s == 3) {
-                    builtin(cc).forEach { (ip, nm) -> cand.add(ip); meta[ip] = nm }
+                    builtin(cc).forEach { (ip, nm) -> cand.add(ip); mainBase[ip] = nm }
                     okCount++
                 }
                 if (s == 0 || s == 1) {
@@ -550,7 +549,7 @@ class MainActivity : Activity() {
                     if (list.isEmpty()) {
                         status.text = if (okCount == 0) "دریافت لیست ناموفق بود (اینترنت را چک کن)" else "DNS مناسبی پیدا نشد"
                     } else {
-                        box.setText(list.joinToString("\n")); start(list, d)
+                        start(list, d)
                     }
                 }
             } catch (e: Exception) {
@@ -577,46 +576,75 @@ class MainActivity : Activity() {
                 if (ms >= 0) t.good.add(ip to ms)
                 val n = done.incrementAndGet()
                 runOnUiThread {
-                    t.bar.progress = n; t.status.text = "$n / ${list.size} · سالم: ${t.good.size}"
-                    if (n == list.size) { busy = false; t.status.text = "تمام شد · ${t.good.size} DNS سالم"; show(t) }
+                    t.bar.progress = n; t.status.text = "در حال تست..."
+                    if (n == list.size) { busy = false; t.status.text = "تمام شد ✅"; show(t) }
                 }
             }
         }
         pool.shutdown()
     }
 
+    // اشتراک فعال؟ (وارد شده و منقضی نشده)
+    private fun vipActive() = vipToken != null && !vipExpired
+
+    private fun refreshMain() {
+        if (::mainT.isInitialized && !busy && mainT.good.isNotEmpty()) show(mainT)
+    }
+
+    // نتایج با «اسم» نمایش داده می‌شوند، نه آی‌پی؛ صفحه‌ی اول بدون اکانت فقط ۴ مورد
     private fun show(t: TestTarget = mainT) {
         t.out.removeAllViews()
-        val s = t.good.sortedBy { it.second }
-        t.info.text = if (s.isEmpty()) "DNS سالمی پیدا نشد." else "${s.size} DNS سالم · روی هرکدام بزنی برای اتصال انتخاب می‌شود"
-        s.forEach { (ip, ms) ->
+        val sorted = t.good.sortedBy { it.second }
+        val limited = t === mainT && !vipActive()
+        val shown = if (limited) sorted.take(4) else sorted
+        t.info.text = if (sorted.isEmpty()) "DNS سالمی پیدا نشد." else "سریع‌ترین‌ها اول · روی هرکدام بزنی برای اتصال انتخاب می‌شود"
+        val counters = HashMap<String, Int>()
+        shown.forEach { (ip, ms) ->
+            val base = t.base[ip] ?: (if (t === vipT) "ویژه" else "سرور")
+            val n = (counters[base] ?: 0) + 1
+            counters[base] = n
+            val name = "$base $n"
             val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
+                orientation = LinearLayout.VERTICAL
                 background = rip(CARD); setPadding(dp(14), dp(10), dp(14), dp(10)); layoutParams = lp(top = 8)
                 isClickable = true
                 setOnClickListener {
-                    conn.setText(ip); select(3)
+                    selectedIp = ip; selectedName = name
+                    conn.setText("")
+                    connSel.text = "✅ انتخاب‌شده: $name"; connSel.setTextColor(GREEN)
+                    select(3)
                     Toast.makeText(this@MainActivity, "برای اتصال انتخاب شد", Toast.LENGTH_SHORT).show()
                 }
             }
             val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             top.addView(TextView(this).apply {
-                text = ip; textSize = 15f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
+                text = name; textSize = 15f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
             top.addView(TextView(this).apply {
                 text = "$ms ms"; textSize = 14f; setTextColor(if (ms < 80) GREEN else if (ms < 200) AMBER else RED)
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
             })
             row.addView(top)
-            val m = t.meta[ip]
-            if (!m.isNullOrBlank()) row.addView(txt(m, 12f, MUT))
+            val m = if (t === mainT) t.meta[ip] else null
+            if (!m.isNullOrBlank() && m != base) row.addView(txt(m, 12f, MUT))
             t.out.addView(row)
+        }
+        if (limited && sorted.size > shown.size) {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = bg(CARD, 12, ACC2)
+                setPadding(dp(14), dp(12), dp(14), dp(12)); layoutParams = lp(top = 10)
+            }
+            c.addView(txt("🔒 DNSهای بیشتری پیدا شد. برای دیدن همه‌ی آن‌ها وارد اکانت شو.", 13f))
+            c.addView(btn("💎 ورود به اکانت", ACC2, 10) { select(2) })
+            t.out.addView(c)
         }
     }
 
     // ======================= تب «DNS ویژه» (اشتراکی) =======================
     private inner class TestTarget(
         val good: CopyOnWriteArrayList<Pair<String, Int>>, val out: LinearLayout, val bar: ProgressBar,
-        val status: TextView, val info: TextView, val meta: ConcurrentHashMap<String, String>
+        val status: TextView, val info: TextView, val meta: ConcurrentHashMap<String, String>,
+        val base: ConcurrentHashMap<String, String>
     )
 
     private lateinit var mainT: TestTarget
@@ -805,10 +833,9 @@ class MainActivity : Activity() {
         }
         vipRegions = m
         vipKeys = m.keys.toList()
-        vipMeta.clear()
-        m.forEach { (k, l) -> val nm = "ویژه · " + (vipRegionNames[k] ?: k); l.forEach { ip -> vipMeta[ip] = nm } }
-        val total = m.values.sumOf { it.size }
-        val items = listOf("همه ($total)") + vipKeys.map { "${vipRegionNames[it] ?: it} (${m[it]?.size ?: 0})" }
+        vipBase.clear()
+        m.forEach { (k, l) -> val nm = vipRegionNames[k] ?: k; l.forEach { ip -> vipBase[ip] = nm } }
+        val items = listOf("همه") + vipKeys.map { vipRegionNames[it] ?: it }
         val keep = vRegion.selectedItemPosition
         vRegion.adapter = styled(items)
         vRegion.setSelection(if (keep in items.indices) keep else 0)
@@ -824,6 +851,7 @@ class MainActivity : Activity() {
         val logged = vipToken != null
         vLogin.visibility = if (logged) View.GONE else View.VISIBLE
         vAcc.visibility = if (logged) View.VISIBLE else View.GONE
+        refreshMain()
         if (!logged) return
         vAdminBtn.visibility = if (vipRole == "admin") View.VISIBLE else View.GONE
         val plan = when (vipPlan) { "daily" -> "روزانه"; "monthly" -> "ماهانه"; "custom" -> "دلخواه"; "admin" -> "مدیر"; else -> vipPlan }
@@ -857,7 +885,7 @@ class MainActivity : Activity() {
         if (server && tk != null) Thread { try { vipCall("logout", "token" to tk) } catch (e: Exception) { } }.start()
         vipToken = null; vipExpired = false; vipRole = ""; vipRegions = emptyMap(); vipKeys = emptyList()
         vipPrefs.edit().remove("token").apply()
-        vipGood.clear(); vipMeta.clear(); vOut.removeAllViews()
+        vipGood.clear(); vipMeta.clear(); vipBase.clear(); vOut.removeAllViews()
         vInfo.text = "بعد از تست، DNSهای سالم با ms اینجا نشان داده می‌شوند"
         vStatus.text = "آماده"
         vipRender()
