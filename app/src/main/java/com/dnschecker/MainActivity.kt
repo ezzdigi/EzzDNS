@@ -11,6 +11,7 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +24,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
+import org.json.JSONObject
+
+// ---- تنظیمات سرور اشتراک «DNS ویژه»: بعد از نصب سرور، آدرس‌ها را همین‌جا درست کن ----
+private const val VIP_API = "https://ezzdigi.com/vip/api.php"
+private const val VIP_ADMIN = "https://ezzdigi.com/vip/admin.html"
+private const val VIP_BUY = "https://ezzdigi.com"
 
 class MainActivity : Activity() {
     // ---------- رنگ‌ها (تم تیره، نوشته‌ها سفید) ----------
@@ -122,8 +129,8 @@ class MainActivity : Activity() {
         layoutParams = lp(top = 8)
     }
 
-    private fun spin(items: List<String>, def: Int = 0) = Spinner(this).apply {
-        adapter = object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items) {
+    private fun styled(items: List<String>): ArrayAdapter<String> =
+        object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 (super.getView(position, convertView, parent) as TextView).apply { setTextColor(WHITE) }
 
@@ -132,6 +139,9 @@ class MainActivity : Activity() {
                     setTextColor(WHITE); setBackgroundColor(CARD)
                 }
         }
+
+    private fun spin(items: List<String>, def: Int = 0) = Spinner(this).apply {
+        adapter = styled(items)
         setSelection(def)
         background = bg(CARD, 12, CARD2)
         layoutParams = lp(top = 6)
@@ -187,6 +197,7 @@ class MainActivity : Activity() {
             b.background = rip(if (k == i) ACC2 else CARD, 12)
             b.setTextColor(WHITE)
         }
+        if (i == 2) vipOnOpen()
     }
 
     // ---------- ساخت صفحه ----------
@@ -216,17 +227,18 @@ class MainActivity : Activity() {
 
         // نوار تب‌ها
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(6)) }
-        val titles = listOf("🧪 تست", "📂 لیست ورودی", "⚡ اتصال و سرعت")
+        val titles = listOf("🧪 تست", "📂 ورودی", "💎 DNS ویژه", "⚡ اتصال/سرعت")
         tabBtns = titles.mapIndexed { i, t ->
             Button(this).apply {
-                text = t; isAllCaps = false; textSize = 13f; setSingleLine()
+                text = t; isAllCaps = false; textSize = 12f; setSingleLine()
                 minHeight = 0; minimumHeight = dp(40); minWidth = 0; minimumWidth = 0
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 setOnClickListener { select(i) }
             }
         }
+        val tabW = floatArrayOf(0.85f, 0.85f, 1.2f, 1.2f)
         tabBtns.forEachIndexed { i, bt ->
-            tabRow.addView(bt, LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(6) })
+            tabRow.addView(bt, LinearLayout.LayoutParams(0, WRAP, tabW[i]).apply { if (i > 0) marginStart = dp(4) })
         }
         root.addView(tabRow, lp())
 
@@ -235,14 +247,21 @@ class MainActivity : Activity() {
         // صفحه‌ی اول ثابت است (ScrollView ندارد)؛ فقط خودِ لیست نتایج داخل کادر خودش اسکرول می‌شود
         val main = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(8)) }
         val (sv2, p2) = newPage()
+        val vipPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(8)) }
         val (sv3, p3) = newPage()
-        pages = listOf(main, sv2, sv3)
+        pages = listOf(main, sv2, vipPage, sv3)
         pages.forEach { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
 
         buildMainPage(main)
         buildInputPage(p2)
+        buildVipPage(vipPage)
         buildConnectPage(p3)
+        mainT = TestTarget(good, out, bar, status, listInfo, meta)
+        vipT = TestTarget(vipGood, vOut, vBar, vStatus, vInfo, vipMeta)
+        vipToken = vipPrefs.getString("token", null)
+        vipRender()
         select(0)
+        if (vipToken != null) vipFetch()
     }
 
     // ---------- تب ۱: تست + نتایج (ثابت) ----------
@@ -542,41 +561,41 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    // ---------- تست لیست ----------
-    private fun start(list: List<String>, d: String) {
-        if (list.isEmpty()) { status.text = "DNS مناسبی پیدا نشد"; return }
-        busy = true; good.clear(); out.removeAllViews(); bar.max = list.size; bar.progress = 0
-        listInfo.text = "در حال تست..."
-        val t = (tmo.selectedItem as String).toInt() * 1000
+    // ---------- تست لیست (برای صفحه‌ی اول و تب DNS ویژه) ----------
+    private fun start(list: List<String>, d: String, t: TestTarget = mainT) {
+        if (list.isEmpty()) { t.status.text = "DNS مناسبی پیدا نشد"; return }
+        busy = true; t.good.clear(); t.out.removeAllViews(); t.bar.max = list.size; t.bar.progress = 0
+        t.info.text = "در حال تست..."
+        val to = (tmo.selectedItem as String).toInt() * 1000
         val w6 = v6.isChecked
         val pool = Executors.newFixedThreadPool((thr.selectedItem as String).toInt())
         val done = AtomicInteger()
         if (w6) pool.execute { if (!hasV6()) runOnUiThread { Toast.makeText(this, "اینترنت شما IPv6 ندارد؛ نتیجه‌ی IPv6 قابل‌اعتماد نیست", Toast.LENGTH_LONG).show() } }
         list.forEach { ip ->
             pool.execute {
-                val ms = try { query(ip, d, t) } catch (e: Exception) { -1 }
-                if (ms >= 0) good.add(ip to ms)
+                val ms = try { query(ip, d, to) } catch (e: Exception) { -1 }
+                if (ms >= 0) t.good.add(ip to ms)
                 val n = done.incrementAndGet()
                 runOnUiThread {
-                    bar.progress = n; status.text = "$n / ${list.size} · سالم: ${good.size}"
-                    if (n == list.size) { busy = false; status.text = "تمام شد · ${good.size} DNS سالم"; show() }
+                    t.bar.progress = n; t.status.text = "$n / ${list.size} · سالم: ${t.good.size}"
+                    if (n == list.size) { busy = false; t.status.text = "تمام شد · ${t.good.size} DNS سالم"; show(t) }
                 }
             }
         }
         pool.shutdown()
     }
 
-    private fun show() {
-        out.removeAllViews()
-        val s = good.sortedBy { it.second }
-        listInfo.text = if (s.isEmpty()) "DNS سالمی پیدا نشد." else "${s.size} DNS سالم · روی هرکدام بزنی برای اتصال انتخاب می‌شود"
+    private fun show(t: TestTarget = mainT) {
+        t.out.removeAllViews()
+        val s = t.good.sortedBy { it.second }
+        t.info.text = if (s.isEmpty()) "DNS سالمی پیدا نشد." else "${s.size} DNS سالم · روی هرکدام بزنی برای اتصال انتخاب می‌شود"
         s.forEach { (ip, ms) ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
                 background = rip(CARD); setPadding(dp(14), dp(10), dp(14), dp(10)); layoutParams = lp(top = 8)
                 isClickable = true
                 setOnClickListener {
-                    conn.setText(ip); select(2)
+                    conn.setText(ip); select(3)
                     Toast.makeText(this@MainActivity, "برای اتصال انتخاب شد", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -588,10 +607,261 @@ class MainActivity : Activity() {
                 text = "$ms ms"; textSize = 14f; setTextColor(if (ms < 80) GREEN else if (ms < 200) AMBER else RED)
             })
             row.addView(top)
-            val m = meta[ip]
+            val m = t.meta[ip]
             if (!m.isNullOrBlank()) row.addView(txt(m, 12f, MUT))
-            out.addView(row)
+            t.out.addView(row)
         }
+    }
+
+    // ======================= تب «DNS ویژه» (اشتراکی) =======================
+    private inner class TestTarget(
+        val good: CopyOnWriteArrayList<Pair<String, Int>>, val out: LinearLayout, val bar: ProgressBar,
+        val status: TextView, val info: TextView, val meta: ConcurrentHashMap<String, String>
+    )
+
+    private lateinit var mainT: TestTarget
+    private lateinit var vipT: TestTarget
+    private val vipGood = CopyOnWriteArrayList<Pair<String, Int>>()
+    private val vipMeta = ConcurrentHashMap<String, String>()
+
+    private lateinit var vLogin: LinearLayout
+    private lateinit var vAcc: LinearLayout
+    private lateinit var vUser: EditText
+    private lateinit var vPass: EditText
+    private lateinit var vMsg: TextView
+    private lateinit var vStat: TextView
+    private lateinit var vRegion: Spinner
+    private lateinit var vAdminBtn: Button
+    private lateinit var vBar: ProgressBar
+    private lateinit var vStatus: TextView
+    private lateinit var vInfo: TextView
+    private lateinit var vOut: LinearLayout
+
+    private val vipPrefs by lazy { getSharedPreferences("vip", MODE_PRIVATE) }
+    private var vipToken: String? = null
+    private var vipUser = ""
+    private var vipRole = ""
+    private var vipPlan = ""
+    private var vipExp = 0L            // پایان اشتراک (ثانیه، ساعت سرور)
+    private var vipSkew = 0L           // ساعت سرور منهای ساعت گوشی (ثانیه)
+    private var vipExpired = false
+    private var vipLastSync = 0L
+    private var vipRegions: Map<String, List<String>> = emptyMap()
+    private var vipKeys: List<String> = emptyList()
+    private val vipRegionNames = mapOf(
+        "IR" to "ایران", "Global" to "جهانی", "Regional" to "منطقه‌ای", "CA" to "کانادا", "CN" to "چین",
+        "EU" to "اروپا", "HK" to "هنگ‌کنگ", "ID" to "اندونزی", "JP" to "ژاپن", "KR" to "کره", "MO" to "ماکائو",
+        "MY" to "مالزی", "RU" to "روسیه", "SG" to "سنگاپور", "TH" to "تایلند", "TW" to "تایوان", "US" to "آمریکا"
+    )
+
+    private fun buildVipPage(p: LinearLayout) {
+        // --- فرم ورود ---
+        vLogin = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        vLogin.addView(lab("💎 ورود به DNS ویژه (اشتراکی)", 6))
+        vUser = et("نام کاربری").apply { setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        vPass = et("رمز عبور").apply { setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        vLogin.addView(vUser)
+        vLogin.addView(vPass)
+        val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        r1.addView(btn("🔑 ورود", ACC2) { vipLogin() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        r1.addView(btn("🛒 خرید اشتراک") { openLink(VIP_BUY) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
+        vLogin.addView(r1)
+        vMsg = txt("", 13f, MUT); vMsg.layoutParams = lp(top = 8)
+        vLogin.addView(vMsg)
+        vLogin.addView(txt("با اولین ورود، مدت اشتراک (روزانه یا ماهانه) شروع می‌شود.", 12f, MUT).apply { layoutParams = lp(top = 6) })
+        p.addView(vLogin)
+
+        // --- بعد از ورود ---
+        vAcc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        vStat = txt("", 13f).apply {
+            background = bg(CARD, 12, CARD2); setPadding(dp(12), dp(10), dp(12), dp(10)); layoutParams = lp(top = 2)
+        }
+        vAcc.addView(vStat)
+        val r2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
+        r2.addView(btn("🔄 بروزرسانی", CARD2, 8) { vipFetch() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
+        r2.addView(btn("🛒 تمدید", CARD2, 8) { openLink(VIP_BUY) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        r2.addView(btn("🚪 خروج", CARD2, 8) { vipLogout() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
+        vAcc.addView(r2)
+        vAdminBtn = btn("🛠 پنل مدیریت اشتراک‌ها", ACC2, 8) { openLink(VIP_ADMIN) }
+        vAdminBtn.visibility = View.GONE
+        vAcc.addView(vAdminBtn)
+        vRegion = spin(listOf("—"))
+        vAcc.addView(vRegion)
+        vAcc.addView(btn("🧪 تست و نمایش DNSهای سالم", ACC2, 8) { vipTest() })
+        vBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            progressTintList = ColorStateList.valueOf(ACC); layoutParams = lp(top = 8)
+        }
+        vAcc.addView(vBar)
+        vStatus = txt("آماده", 13f); vStatus.layoutParams = lp(top = 2)
+        vAcc.addView(vStatus)
+        vInfo = txt("بعد از تست، DNSهای سالم با ms اینجا نشان داده می‌شوند", 12f, MUT)
+        vInfo.layoutParams = lp(top = 6)
+        vAcc.addView(vInfo)
+        vOut = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val sv = ScrollView(this).apply { addView(vOut); overScrollMode = View.OVER_SCROLL_NEVER }
+        vAcc.addView(sv, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(4) })
+        p.addView(vAcc, LinearLayout.LayoutParams(MATCH, 0, 1f))
+    }
+
+    private fun vipMsg(t: String, color: Int = MUT) { vMsg.text = t; vMsg.setTextColor(color) }
+
+    private fun vipErr(e: String): String = when (e) {
+        "bad_credentials" -> "نام کاربری یا رمز اشتباه است"
+        "expired" -> "اشتراک تمام شده؛ برای تمدید اقدام کن"
+        "disabled" -> "این حساب غیرفعال شده است"
+        "rate_limited" -> "تلاش ناموفق زیاد بود؛ چند دقیقه بعد دوباره امتحان کن"
+        "auth" -> "نشست تمام شده؛ دوباره وارد شو"
+        else -> "خطای سرور اشتراک"
+    }
+
+    private fun vipCall(action: String, vararg kv: Pair<String, Any>): JSONObject {
+        val body = JSONObject()
+        kv.forEach { body.put(it.first, it.second) }
+        val c = URL("$VIP_API?a=$action").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 10000; c.readTimeout = 15000
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = c.responseCode
+        val stream = if (code in 200..299) c.inputStream else c.errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+        return JSONObject(text)
+    }
+
+    private fun vipLogin() {
+        val u = vUser.text.toString().trim()
+        val pw = vPass.text.toString()
+        if (u.isEmpty() || pw.isEmpty()) { vipMsg("نام کاربری و رمز را وارد کن", RED); return }
+        vipMsg("در حال ورود...")
+        Thread {
+            try {
+                val r = vipCall("login", "username" to u, "password" to pw)
+                runOnUiThread {
+                    if (r.optBoolean("ok")) {
+                        vipToken = r.getString("token")
+                        vipPrefs.edit().putString("token", vipToken).apply()
+                        vPass.setText("")
+                        vipMsg("")
+                        vipSync(r)
+                        vipRender()
+                        vipFetch()
+                    } else {
+                        vipMsg(vipErr(r.optString("err")), RED)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { vipMsg("سرور اشتراک در دسترس نیست (اینترنت یا آدرس سرور را چک کن)", RED) }
+            }
+        }.start()
+    }
+
+    private fun vipSync(r: JSONObject) {
+        vipUser = r.optString("user", vipUser)
+        vipRole = r.optString("role", vipRole)
+        vipPlan = r.optString("plan", vipPlan)
+        vipExp = r.optLong("expires_at", 0L)
+        val now = r.optLong("now", 0L)
+        if (now > 0) vipSkew = now - System.currentTimeMillis() / 1000
+    }
+
+    // لیست DNS را هر بار تازه از سرور می‌گیرد؛ پس اعتبار اشتراک همان لحظه چک می‌شود
+    private fun vipFetch(after: (() -> Unit)? = null) {
+        val tk = vipToken ?: return
+        Thread {
+            try {
+                val r = vipCall("dns", "token" to tk)
+                runOnUiThread {
+                    val err = r.optString("err")
+                    if (r.optBoolean("ok")) {
+                        vipSync(r); vipExpired = false
+                        vipSetRegions(r.optJSONObject("regions"))
+                        vipLastSync = System.currentTimeMillis()
+                        vipRender()
+                        after?.invoke()
+                    } else if (err == "expired") {
+                        vipSync(r); vipExpired = true; vipRegions = emptyMap(); vipKeys = emptyList()
+                        vipRender()
+                        Toast.makeText(this, vipErr(err), Toast.LENGTH_LONG).show()
+                    } else if (err == "auth" || err == "disabled") {
+                        vipLogout(false, vipErr(err))
+                    } else {
+                        Toast.makeText(this, vipErr(err), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, "سرور اشتراک در دسترس نیست", Toast.LENGTH_SHORT).show() }
+            }
+        }.start()
+    }
+
+    private fun vipSetRegions(obj: JSONObject?) {
+        val m = LinkedHashMap<String, List<String>>()
+        if (obj != null) {
+            obj.keys().forEach { k ->
+                val a = obj.optJSONArray(k) ?: return@forEach
+                val l = ArrayList<String>()
+                for (i in 0 until a.length()) l.add(a.getString(i))
+                m[k] = l
+            }
+        }
+        vipRegions = m
+        vipKeys = m.keys.toList()
+        vipMeta.clear()
+        m.forEach { (k, l) -> val nm = "ویژه · " + (vipRegionNames[k] ?: k); l.forEach { ip -> vipMeta[ip] = nm } }
+        val total = m.values.sumOf { it.size }
+        val items = listOf("همه ($total)") + vipKeys.map { "${vipRegionNames[it] ?: it} (${m[it]?.size ?: 0})" }
+        val keep = vRegion.selectedItemPosition
+        vRegion.adapter = styled(items)
+        vRegion.setSelection(if (keep in items.indices) keep else 0)
+    }
+
+    private fun fmtRemain(sec: Long): String {
+        if (sec <= 0) return "کمتر از یک دقیقه"
+        val d = sec / 86400; val h = sec % 86400 / 3600; val m = sec % 3600 / 60
+        return if (d > 0) "$d روز و $h ساعت" else if (h > 0) "$h ساعت و $m دقیقه" else "$m دقیقه"
+    }
+
+    private fun vipRender() {
+        val logged = vipToken != null
+        vLogin.visibility = if (logged) View.GONE else View.VISIBLE
+        vAcc.visibility = if (logged) View.VISIBLE else View.GONE
+        if (!logged) return
+        vAdminBtn.visibility = if (vipRole == "admin") View.VISIBLE else View.GONE
+        val plan = when (vipPlan) { "daily" -> "روزانه"; "monthly" -> "ماهانه"; "custom" -> "دلخواه"; "admin" -> "مدیر"; else -> vipPlan }
+        vStat.text = when {
+            vipExpired -> "👤 $vipUser\n⛔ اشتراک $plan تمام شده؛ برای تمدید روی «تمدید» بزن"
+            vipRole == "admin" -> "👤 $vipUser · مدیر (بدون محدودیت زمانی)"
+            else -> "👤 $vipUser · اشتراک $plan\n⏳ باقی‌مانده: " + fmtRemain(vipExp - (System.currentTimeMillis() / 1000 + vipSkew))
+        }
+        vStat.setTextColor(if (vipExpired) RED else WHITE)
+    }
+
+    private fun vipOnOpen() {
+        if (vipToken != null && System.currentTimeMillis() - vipLastSync > 60_000) vipFetch() else vipRender()
+    }
+
+    private fun vipTest() {
+        if (busy) return
+        if (vipExpired) { Toast.makeText(this, vipErr("expired"), Toast.LENGTH_SHORT).show(); return }
+        val d = domainOrToast() ?: return
+        vStatus.text = "در حال بررسی اشتراک..."
+        vipFetch {
+            val key = vipKeys.getOrNull(vRegion.selectedItemPosition - 1)
+            val all = if (key == null) vipRegions.values.flatten() else vipRegions[key].orEmpty()
+            val list = all.filter { if (it.contains(':')) v6.isChecked else v4.isChecked }.distinct()
+            start(list, d, vipT)
+        }
+    }
+
+    private fun vipLogout(server: Boolean = true, msg: String? = null) {
+        val tk = vipToken
+        if (server && tk != null) Thread { try { vipCall("logout", "token" to tk) } catch (e: Exception) { } }.start()
+        vipToken = null; vipExpired = false; vipRole = ""; vipRegions = emptyMap(); vipKeys = emptyList()
+        vipPrefs.edit().remove("token").apply()
+        vipGood.clear(); vipMeta.clear(); vOut.removeAllViews()
+        vInfo.text = "بعد از تست، DNSهای سالم با ms اینجا نشان داده می‌شوند"
+        vStatus.text = "آماده"
+        vipRender()
+        if (msg != null) vipMsg(msg, RED)
     }
 
     private fun hasV6() = try { DatagramSocket().use { it.connect(InetAddress.getByName("2001:4860:4860::8888"), 53) }; true } catch (e: Exception) { false }
