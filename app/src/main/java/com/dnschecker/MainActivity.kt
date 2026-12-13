@@ -2,131 +2,344 @@ package com.dnschecker
 
 import android.app.Activity
 import android.content.*
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.text.InputType
 import java.io.ByteArrayOutputStream
 import java.net.*
+import java.util.Locale
 import java.util.concurrent.*
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 class MainActivity : Activity() {
+    // ---------- رنگ‌ها (تم تیره، نوشته‌ها سفید) ----------
+    private val BG = Color.parseColor("#070D1F")
+    private val CARD = Color.parseColor("#111A33")
+    private val CARD2 = Color.parseColor("#1B2750")
+    private val ACC = Color.parseColor("#22D3EE")
+    private val ACC2 = Color.parseColor("#0E7490")
+    private val GREEN = Color.parseColor("#34D399")
+    private val AMBER = Color.parseColor("#FBBF24")
+    private val PURPLE = Color.parseColor("#A78BFA")
+    private val RED = Color.parseColor("#F87171")
+    private val MUT = Color.parseColor("#9AA7C7")
+    private val WHITE = Color.WHITE
+    private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    // ---------- ویوها ----------
     private lateinit var box: EditText
+    private lateinit var domEt: EditText
     private lateinit var status: TextView
     private lateinit var out: LinearLayout
+    private lateinit var listInfo: TextView
     private lateinit var conn: EditText
-    private var pending = ""
+    private lateinit var connStatus: TextView
     private lateinit var bar: ProgressBar
     private lateinit var v4: CheckBox
     private lateinit var v6: CheckBox
-    private lateinit var dom: EditText
-    private lateinit var speedStatus: TextView
-    private lateinit var speedButton: Button
-    private lateinit var homePanel: LinearLayout
-    private lateinit var listPanel: LinearLayout
-    private lateinit var domainInput: EditText
     private lateinit var tmo: Spinner
     private lateinit var thr: Spinner
     private lateinit var cty: Spinner
-    private val countries = linkedMapOf(
-        "ایران" to "ir", "ترکیه" to "tr", "آلمان" to "de", "هلند" to "nl", "آمریکا" to "us",
-        "انگلستان" to "gb", "فرانسه" to "fr", "لهستان" to "pl", "بلغارستان" to "bg", "رومانی" to "ro",
-        "سوئد" to "se", "فنلاند" to "fi", "اسپانیا" to "es", "ایتالیا" to "it", "کانادا" to "ca",
-        "ژاپن" to "jp", "سنگاپور" to "sg", "هند" to "in", "استرالیا" to "au", "سوئیس" to "ch",
-        "بلژیک" to "be", "اتریش" to "at", "جمهوری چک" to "cz", "اوکراین" to "ua", "قزاقستان" to "kz",
-        "عربستان" to "sa", "امارات" to "ae", "قطر" to "qa", "ارمنستان" to "am", "گرجستان" to "ge", "برزیل" to "br"
-    )
+    private lateinit var gauge: SpeedGauge
+    private lateinit var phaseTv: TextView
+    private lateinit var pingTv: TextView
+    private lateinit var jitTv: TextView
+    private lateinit var dnsTv: TextView
+    private lateinit var dlTv: TextView
+    private lateinit var ulTv: TextView
+    private lateinit var srvTv: TextView
+    private lateinit var speedBtn: Button
+    private lateinit var tabBtns: List<Button>
+    private lateinit var pages: List<View>
+
+    // ---------- وضعیت ----------
+    private var pending = ""
+    private var activeDns: String? = null
     private val good = CopyOnWriteArrayList<Pair<String, Int>>()
+    private val meta = ConcurrentHashMap<String, String>()
     @Volatile private var busy = false
+    private val speedBusy = AtomicBoolean(false)
+    @Volatile private var speedCancel = false
+    private val countries = linkedMapOf(
+        "ترکیه" to "tr", "ایران" to "ir", "آلمان" to "de", "هلند" to "nl", "ارمنستان" to "am",
+        "گرجستان" to "ge", "امارات" to "ae", "عراق" to "iq", "آمریکا" to "us", "انگلیس" to "gb",
+        "فرانسه" to "fr", "روسیه" to "ru"
+    )
 
-    override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
-        window.statusBarColor = Color.rgb(9, 13, 24)
-        window.navigationBarColor = Color.rgb(9, 13, 24)
-        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 18, 18, 22); setBackgroundColor(0xFF090D18.toInt()) }
-        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
-        fun params() = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 }
-        fun card(parent: LinearLayout): LinearLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(16, 14, 16, 16)
-            background = GradientDrawable().apply { setColor(0xFF151F32.toInt()); cornerRadius = 22f; setStroke(1, 0xFF34435C.toInt()) }
-            elevation = 4f; parent.addView(this, params())
-        }
-        fun label(parent: LinearLayout, text: String, size: Float = 14f, color: Int = Color.WHITE): TextView = TextView(this).apply {
-            this.text = text; textSize = size; setTextColor(color); setPadding(0, 4, 0, 10); parent.addView(this, LinearLayout.LayoutParams(-1, -2))
-        }
-        fun button(parent: LinearLayout, text: String, primary: Boolean = false, click: () -> Unit): Button = Button(this).apply {
-            this.text = text; isAllCaps = false; textSize = 14f; setTextColor(if (primary) 0xFF101010.toInt() else Color.WHITE)
-            background = GradientDrawable().apply { cornerRadius = 15f; setColor(if (primary) 0xFFFF922E.toInt() else 0xFF263650.toInt()); if (!primary) setStroke(1, 0xFF526783.toInt()) }
-            setOnClickListener { click() }; parent.addView(this, params())
-        }
-        fun edit(hintText: String, lines: Int = 1): EditText = EditText(this).apply {
-            hint = hintText; setTextColor(Color.WHITE); setHintTextColor(0xFF9BAAC0.toInt()); textSize = 14f
-            minLines = lines; gravity = Gravity.TOP or Gravity.START; setPadding(13, 12, 13, 12)
-            background = GradientDrawable().apply { setColor(0xFF0C1423.toInt()); cornerRadius = 13f; setStroke(1, 0xFF43536B.toInt()) }
-            layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
-        }
-        val header = card(root)
-        label(header, "EzzDNS", 27f, 0xFFFF922E.toInt()).typeface = Typeface.DEFAULT_BOLD
-        label(header, "GAMING DNS TOOL", 10f, 0xFFB7C4D8.toInt())
-        val links = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        fun link(text: String, url: String) { val t = TextView(this).apply { this.text = text; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); setPadding(12, 10, 12, 10); setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }; links.addView(t, LinearLayout.LayoutParams(0, -2, 1f)) }
-        link("وب‌سایت  ezzdigi.com", "https://ezzdigi.com"); link("کانال تلگرام  @ezzdigii", "https://t.me/ezzdigii")
-        header.addView(links)
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        root.addView(tabs, params())
-        homePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        listPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        root.addView(homePanel); root.addView(listPanel)
-        fun tab(text: String, target: LinearLayout) { val b = Button(this).apply { this.text = text; isAllCaps = false; setTextColor(Color.WHITE); background = GradientDrawable().apply { setColor(0xFF263650.toInt()); cornerRadius = 14f }; setOnClickListener { homePanel.visibility = if (target === homePanel) View.VISIBLE else View.GONE; listPanel.visibility = if (target === listPanel) View.VISIBLE else View.GONE } }; tabs.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 6 }) }
-        tab("خانه و اتصال", homePanel); tab("لیست DNS", listPanel)
+    // ---------- ابزارهای ساخت UI ----------
+    private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
+    private fun lp(w: Int = MATCH, h: Int = WRAP, top: Int = 0) =
+        LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
 
-        val connCard = card(homePanel); label(connCard, "اتصال DNS", 18f)
-        conn = edit("آی‌پی DNS را وارد کن")
-        connCard.addView(conn, params())
-        button(connCard, "اتصال به DNS انتخاب‌شده", true) { connect() }
-        button(connCard, "قطع اتصال") { startService(Intent(this, DnsVpnService::class.java).setAction("stop")); status.text = "اتصال قطع شد" }
-        status = label(connCard, "وضعیت: آماده", 13f, 0xFFFFB36D.toInt())
-
-        val speedCard = card(homePanel); label(speedCard, "تست سرعت اینترنت", 18f)
-        label(speedCard, "پس از اتصال اجرا کن؛ نتیجه شامل پینگ، دانلود و آپلود است.", 12f, 0xFFCFD7E4.toInt())
-        speedStatus = label(speedCard, "هنوز تستی انجام نشده", 14f, Color.WHITE)
-        speedButton = button(speedCard, "شروع تست سرعت", true) { runSpeedTest() }
-
-        val listCard = card(listPanel); label(listCard, "لیست DNS دستی", 18f)
-        box = edit("هر خط یک DNS (IPv4 یا IPv6)", 6); listCard.addView(box, params())
-        button(listCard, "وارد کردن فایل TXT") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE), 2) }
-        val checks = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        v4 = CheckBox(this).apply { text = "IPv4"; setTextColor(Color.WHITE); isChecked = true }
-        v6 = CheckBox(this).apply { text = "IPv6"; setTextColor(Color.WHITE); isChecked = true }
-        checks.addView(v4); checks.addView(v6); listCard.addView(checks)
-        label(listCard, "دامنه تست (قابل ورود دستی)", 13f)
-        dom = edit("مثلاً example.com")
-        listCard.addView(dom, params())
-        label(listCard, "مهلت پاسخ (ثانیه)")
-        tmo = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("1", "2", "3", "5")); setSelection(1) }; listCard.addView(tmo, params())
-        label(listCard, "تعداد تست هم‌زمان")
-        thr = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("10", "20", "50")); setSelection(1) }; listCard.addView(thr, params())
-        button(listCard, "شروع تست لیست DNS", true) { if (!busy) start(parse(box.text.toString())) }
-        label(listCard, "استخراج DNS از public-dns.info", 17f)
-        label(listCard, "کشور را انتخاب کن؛ فقط مواردی که تست واقعی را پاس کنند نمایش داده می‌شوند.", 12f, 0xFFCFD7E4.toInt())
-        cty = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, countries.keys.toList()) }; listCard.addView(cty, params())
-        button(listCard, "استخراج و بررسی DNSهای کشور", true) { byCountry() }
-        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { progressTintList = android.content.res.ColorStateList.valueOf(0xFFFF922E.toInt()) }; listCard.addView(bar, params())
-        label(listCard, "DNSهای سالم (برای انتخاب لمس کن)", 14f)
-        out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; listCard.addView(out)
-        button(listCard, "کپی DNSهای سالم") { (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dns", ips())); Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show() }
-        button(listCard, "ذخیره نتایج TXT") { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "healthy-dns.txt"), 1) }
+    private fun bg(color: Int, r: Int = 12, stroke: Int = 0) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(r).toFloat(); if (stroke != 0) setStroke(dp(1), stroke)
     }
 
+    private fun rip(color: Int, r: Int = 12): Drawable =
+        RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), bg(color, r), null)
+
+    private fun lab(t: String, top: Int = 14) = TextView(this).apply {
+        text = t; textSize = 13f; setTextColor(MUT); layoutParams = lp(top = top)
+    }
+
+    private fun btn(t: String, color: Int = CARD2, top: Int = 10, f: () -> Unit) = Button(this).apply {
+        text = t; setTextColor(WHITE); isAllCaps = false; textSize = 14f
+        background = rip(color)
+        minHeight = 0; minimumHeight = dp(44); minWidth = 0; minimumWidth = 0
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        layoutParams = lp(top = top)
+        setOnClickListener { f() }
+    }
+
+    private fun chip(t: String, f: () -> Unit) = Button(this).apply {
+        text = t; setTextColor(WHITE); isAllCaps = false; textSize = 11f
+        background = rip(CARD2, 10)
+        minHeight = 0; minimumHeight = dp(34); minWidth = 0; minimumWidth = 0
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        setOnClickListener { f() }
+    }
+
+    private fun et(h: String) = EditText(this).apply {
+        hint = h; setHintTextColor(MUT); setTextColor(WHITE); textSize = 14f
+        background = bg(CARD, 12, CARD2); setPadding(dp(12), dp(10), dp(12), dp(10))
+        layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
+        layoutParams = lp(top = 8)
+    }
+
+    private fun spin(items: List<String>, def: Int = 0) = Spinner(this).apply {
+        adapter = object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                (super.getView(position, convertView, parent) as TextView).apply { setTextColor(WHITE) }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    setTextColor(WHITE); setBackgroundColor(CARD)
+                }
+        }
+        setSelection(def)
+        background = bg(CARD, 12, CARD2)
+        layoutParams = lp(top = 6)
+    }
+
+    private fun txt(t: String, size: Float = 14f, color: Int = WHITE) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(color)
+    }
+
+    private fun newPage(): Pair<ScrollView, LinearLayout> {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(28)) }
+        val sv = ScrollView(this).apply { addView(col); overScrollMode = View.OVER_SCROLL_NEVER }
+        return sv to col
+    }
+
+    private fun stat(title: String): Pair<LinearLayout, TextView> {
+        val v = TextView(this).apply {
+            text = "—"; textSize = 16f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
+        }
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = bg(CARD, 12, CARD2)
+            setPadding(dp(6), dp(10), dp(6), dp(10)); gravity = Gravity.CENTER_HORIZONTAL
+        }
+        cell.addView(TextView(this).apply { text = title; textSize = 12f; setTextColor(MUT); gravity = Gravity.CENTER })
+        cell.addView(v)
+        return cell to v
+    }
+
+    private fun statRow(a: View, b: View, c: View): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 8)
+        listOf(a, b, c).forEachIndexed { i, v ->
+            addView(v, LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(6) })
+        }
+    }
+
+    private fun openLink(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (e: Exception) { Toast.makeText(this, "لینک باز نشد", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun linkBtn(t: String, url: String) = Button(this).apply {
+        text = t; setTextColor(WHITE); isAllCaps = false; textSize = 13f; setSingleLine()
+        background = rip(ACC2, 12)
+        minHeight = 0; minimumHeight = dp(42); minWidth = 0; minimumWidth = 0
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        setOnClickListener { openLink(url) }
+    }
+
+    private fun select(i: Int) {
+        pages.forEachIndexed { k, p -> p.visibility = if (k == i) View.VISIBLE else View.GONE }
+        tabBtns.forEachIndexed { k, b ->
+            b.background = rip(if (k == i) ACC2 else CARD, 12)
+            b.setTextColor(WHITE)
+        }
+    }
+
+    // ---------- ساخت صفحه ----------
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setBackgroundColor(BG); setPadding(dp(12), dp(10), dp(12), 0)
+        }
+        setContentView(root)
+
+        // کادر بالا: نام + دکمه‌ی سایت و کانال تلگرام
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = bg(CARD, 16, CARD2)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        head.addView(TextView(this).apply {
+            text = "EzzDNS"; textSize = 22f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
+        })
+        head.addView(txt("تست، اتصال و سرعت DNS", 12f, MUT))
+        val links = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 10) }
+        links.addView(linkBtn("🌐 ezzdigi.com", "https://ezzdigi.com"),
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        links.addView(linkBtn("✈️ t.me/ezzdigii", "https://t.me/ezzdigii"),
+            LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
+        head.addView(links)
+        root.addView(head, lp())
+
+        // نوار تب‌ها
+        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(8)) }
+        val titles = listOf("🧪 تست", "📋 لیست DNS", "⚡ اتصال و سرعت")
+        tabBtns = titles.mapIndexed { i, t ->
+            Button(this).apply {
+                text = t; isAllCaps = false; textSize = 13f; setSingleLine()
+                minHeight = 0; minimumHeight = dp(40); minWidth = 0; minimumWidth = 0
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                setOnClickListener { select(i) }
+            }
+        }
+        tabBtns.forEachIndexed { i, bt ->
+            tabRow.addView(bt, LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(6) })
+        }
+        root.addView(tabRow, lp())
+
+        val frame = FrameLayout(this)
+        root.addView(frame, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        val (sv1, p1) = newPage()
+        val (sv2, p2) = newPage()
+        val (sv3, p3) = newPage()
+        pages = listOf(sv1, sv2, sv3)
+        pages.forEach { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+
+        buildTestPage(p1)
+        buildListPage(p2)
+        buildConnectPage(p3)
+        select(0)
+    }
+
+    // ---------- تب ۱: تست ----------
+    private fun buildTestPage(p: LinearLayout) {
+        p.addView(lab("لیست DNS (هر خط یک آی‌پی؛ IPv4 یا IPv6)", 6))
+        box = et("8.8.8.8\n1.1.1.1\n...").apply { minLines = 6; gravity = Gravity.TOP or Gravity.START }
+        p.addView(box)
+        p.addView(btn("📂 وارد کردن فایل txt") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE), 2)
+        })
+        v4 = CheckBox(this).apply { text = "IPv4"; isChecked = true; setTextColor(WHITE) }
+        v6 = CheckBox(this).apply { text = "IPv6"; isChecked = true; setTextColor(WHITE) }
+        p.addView(LinearLayout(this).apply { layoutParams = lp(top = 6); addView(v4); addView(v6) })
+
+        p.addView(lab("دامنه‌ی تست (دستی بنویس یا یکی را انتخاب کن)"))
+        domEt = et("example.com").apply { setSingleLine(); setText("google.com") }
+        p.addView(domEt)
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 8) }
+        listOf("google.com", "youtube.com", "instagram.com").forEachIndexed { i, d ->
+            chips.addView(chip(d) { domEt.setText(d) },
+                LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (i > 0) marginStart = dp(6) })
+        }
+        p.addView(chips)
+
+        p.addView(lab("مهلت (ثانیه)")); tmo = spin(listOf("1", "2", "3", "5"), 1); p.addView(tmo)
+        p.addView(lab("تعداد تست هم‌زمان")); thr = spin(listOf("20", "50", "100"), 1); p.addView(thr)
+        p.addView(btn("▶ شروع تست لیست", ACC2, 14) {
+            if (!busy) { val d = domainOrToast(); if (d != null) start(parse(box.text.toString()), d) }
+        })
+
+        p.addView(lab("DNS کشورها (فقط سالم‌ها بر اساس لوکیشن)", 20))
+        cty = spin(countries.keys.toList()); p.addView(cty)
+        p.addView(btn("🌍 دریافت سالم‌های کشور و تست", ACC2) { byCountry() })
+
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            progressTintList = ColorStateList.valueOf(ACC); layoutParams = lp(top = 14)
+        }
+        p.addView(bar)
+        status = txt("آماده"); status.layoutParams = lp(top = 4)
+        p.addView(status)
+        p.addView(btn("📋 نمایش لیست DNSهای سالم") { select(1) })
+    }
+
+    // ---------- تب ۲: لیست DNS ----------
+    private fun buildListPage(p: LinearLayout) {
+        listInfo = txt("هنوز تستی انجام نشده. از تب «تست» شروع کن.", 13f, MUT)
+        listInfo.layoutParams = lp(top = 6)
+        p.addView(listInfo)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 4) }
+        row.addView(btn("کپی همه", CARD2, 0) {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dns", ips()))
+            Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        row.addView(btn("ذخیره txt", CARD2, 0) {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_TITLE, "healthy-dns.txt"), 1)
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
+        p.addView(row)
+        out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        p.addView(out)
+    }
+
+    // ---------- تب ۳: اتصال و سرعت ----------
+    private fun buildConnectPage(p: LinearLayout) {
+        p.addView(lab("اتصال واقعی به DNS", 6))
+        conn = et("آی‌پی DNS؛ یا در تب لیست روی یکی بزن").apply { setSingleLine() }
+        p.addView(conn)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
+        row.addView(btn("🔌 اتصال", ACC2) { connect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        row.addView(btn("⏹ قطع اتصال") { disconnect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
+        p.addView(row)
+        connStatus = txt("متصل نیستی (DNS پیش‌فرض گوشی)", 13f, MUT)
+        connStatus.layoutParams = lp(top = 8)
+        p.addView(connStatus)
+
+        p.addView(lab("تست سرعت", 22))
+        gauge = SpeedGauge(this).also { it.layoutParams = lp(h = dp(250), top = 6) }
+        p.addView(gauge)
+        phaseTv = txt("آماده", 13f, MUT).apply { gravity = Gravity.CENTER; layoutParams = lp(top = 0) }
+        p.addView(phaseTv)
+
+        val (c1, t1) = stat("پینگ"); pingTv = t1
+        val (c2, t2) = stat("جیتر"); jitTv = t2
+        val (c3, t3) = stat("پاسخ DNS"); dnsTv = t3
+        val (c4, t4) = stat("دانلود"); dlTv = t4
+        val (c5, t5) = stat("آپلود"); ulTv = t5
+        val (c6, t6) = stat("سرور تست"); srvTv = t6
+        p.addView(statRow(c1, c2, c3))
+        p.addView(statRow(c4, c5, c6))
+
+        speedBtn = btn("▶ شروع تست سرعت", ACC2, 14) { speedTest() }
+        p.addView(speedBtn)
+        p.addView(txt("تست با سرور Cloudflare انجام می‌شود. بعد از اتصال به یک DNS، تست را بگیر تا سرعت با همان DNS سنجیده شود.", 12f, MUT)
+            .apply { layoutParams = lp(top = 8) })
+    }
+
+    // ---------- نتیجه‌ی انتخاب فایل ----------
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         if (req == 3) { if (res == RESULT_OK) go(pending); return }
         val u: Uri = data?.data ?: return
@@ -135,6 +348,7 @@ class MainActivity : Activity() {
         if (req == 2) box.setText(contentResolver.openInputStream(u)?.bufferedReader()?.readText() ?: "")
     }
 
+    // ---------- اتصال ----------
     private fun connect() {
         val ip = conn.text.toString().trim()
         if (!Regex("[0-9a-fA-F:.]+").matches(ip) || ip.none { it == '.' || it == ':' }) {
@@ -147,10 +361,33 @@ class MainActivity : Activity() {
 
     private fun go(ip: String) {
         startService(Intent(this, DnsVpnService::class.java).putExtra("dns", ip))
-        status.text = "متصل شد ✅ DNS فعال: $ip"
+        activeDns = ip
+        connStatus.text = "متصل شد ✅ DNS فعال: $ip"
+        connStatus.setTextColor(GREEN)
+    }
+
+    private fun disconnect() {
+        startService(Intent(this, DnsVpnService::class.java).setAction("stop"))
+        activeDns = null
+        connStatus.text = "اتصال قطع شد (DNS پیش‌فرض گوشی)"
+        connStatus.setTextColor(MUT)
     }
 
     private fun ips() = good.sortedBy { it.second }.joinToString("\n") { it.first }
+
+    // ---------- دامنه‌ی دستی ----------
+    private fun cleanDomain(s: String): String? {
+        val d = s.trim().lowercase().removePrefix("https://").removePrefix("http://")
+            .substringBefore("/").substringBefore("?").trimEnd('.')
+        val ok = Regex("""^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$""").matches(d)
+        return if (ok) d else null
+    }
+
+    private fun domainOrToast(): String? {
+        val d = cleanDomain(domEt.text.toString())
+        if (d == null) Toast.makeText(this, "دامنه‌ی تست معتبر نیست (مثلاً google.com)", Toast.LENGTH_SHORT).show()
+        return d
+    }
 
     private fun parse(text: String): List<String> {
         val r = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}\b|[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}""")
@@ -158,59 +395,64 @@ class MainActivity : Activity() {
             .filter { if (it.contains(':')) v6.isChecked && it.any { c -> c != ':' } else v4.isChecked }.toList()
     }
 
+    // ---------- دریافت DNSهای سالم کشور از public-dns.info ----------
+    private fun csv(line: String): List<String> {
+        val r = ArrayList<String>(); val sb = StringBuilder(); var q = false
+        for (ch in line) {
+            when {
+                ch == '"' -> q = !q
+                ch == ',' && !q -> { r.add(sb.toString()); sb.setLength(0) }
+                else -> sb.append(ch)
+            }
+        }
+        r.add(sb.toString())
+        return r
+    }
+
     private fun byCountry() {
         if (busy) return
+        val d = domainOrToast() ?: return
         val cc = countries[cty.selectedItem as String]!!
-        status.text = "در حال دریافت لیست..."
+        status.text = "در حال دریافت لیست سالم‌ها..."
         Thread {
             try {
-                val lines = URL("https://public-dns.info/nameserver.csv").openConnection().run { connectTimeout = 15000; readTimeout = 20000; getInputStream().bufferedReader().readLines() }.filter { it.isNotBlank() }
-                val headers = csvLine(lines.first()).map { it.trim().lowercase() }
-                val ipCol = headers.indexOfFirst { it in listOf("ip_address", "ip", "address") }.let { if (it < 0) 0 else it }
-                val ccCol = headers.indexOfFirst { it in listOf("country_code", "country") }
-                val relCol = headers.indexOf("reliability")
-                val errCol = headers.indexOf("error")
-                val rows = lines.drop(1).map { csvLine(it) }.filter { row ->
-                    (ccCol < 0 || row.getOrNull(ccCol)?.equals(cc, true) == true) &&
-                    (errCol < 0 || row.getOrNull(errCol).isNullOrBlank()) &&
-                    (relCol < 0 || (row.getOrNull(relCol)?.toDoubleOrNull() ?: 0.0) >= 0.80)
-                }.sortedByDescending { it.getOrNull(relCol)?.toDoubleOrNull() ?: 0.0 }
-                val rowsIps = rows.mapNotNull { it.getOrNull(ipCol)?.trim()?.takeIf { ip -> ip.isNotBlank() } }.distinct().take(250)
-                runOnUiThread { if (rowsIps.isEmpty()) status.text = "برای این کشور DNS فهرست‌شده‌ای پیدا نشد" else { box.setText(rowsIps.joinToString("\n")); start(rowsIps) } }
+                val c = URL("https://public-dns.info/nameserver/$cc.csv").openConnection() as HttpURLConnection
+                c.connectTimeout = 10000; c.readTimeout = 20000
+                val lines = c.inputStream.bufferedReader().use { it.readText() }.lines().filter { it.isNotBlank() }
+                val head = csv(lines.first())
+                val ii = head.indexOf("ip_address").let { if (it < 0) 0 else it }
+                val ri = head.indexOf("reliability")
+                val ei = head.indexOf("error")
+                val ci = head.indexOf("city")
+                val oi = head.indexOf("as_org")
+                // فقط ردیف‌های بدون خطا و با پایداری ۹۰٪ به بالا، مرتب از پایدارترین
+                val rows = lines.drop(1).map { csv(it) }.filter { r ->
+                    r.size > ii && (ei < 0 || r.getOrNull(ei).isNullOrBlank()) &&
+                        (ri < 0 || (r.getOrNull(ri)?.toDoubleOrNull() ?: 0.0) >= 0.9)
+                }.sortedByDescending { r -> if (ri >= 0) (r.getOrNull(ri)?.toDoubleOrNull() ?: 0.0) else 0.0 }
+                rows.forEach { r ->
+                    val info = listOf(ci, oi).mapNotNull { k -> r.getOrNull(k)?.trim() }
+                        .filter { it.isNotEmpty() }.joinToString(" · ")
+                    if (info.isNotEmpty()) meta[r[ii].trim()] = info
+                }
+                val all = rows.map { it[ii].trim() }
+                runOnUiThread {
+                    val list = parse(all.joinToString("\n")).take(200)
+                    if (list.isEmpty()) { status.text = "DNS سالمی برای این کشور پیدا نشد"; return@runOnUiThread }
+                    box.setText(list.joinToString("\n")); start(list, d)
+                }
             } catch (e: Exception) {
                 runOnUiThread { status.text = "دریافت لیست ناموفق بود (اینترنت را چک کن)" }
             }
         }.start()
     }
 
-    private fun csvLine(line: String): List<String> {
-        val result = mutableListOf<String>(); val field = StringBuilder(); var quoted = false; var i = 0
-        while (i < line.length) { val ch = line[i]; if (ch == '"') { if (quoted && i + 1 < line.length && line[i + 1] == '"') { field.append('"'); i++ } else quoted = !quoted } else if (ch == ',' && !quoted) { result.add(field.toString()); field.setLength(0) } else field.append(ch); i++ }
-        result.add(field.toString()); return result
-    }
-
-    private fun runSpeedTest() {
-        speedButton.isEnabled = false; speedStatus.text = "در حال اندازه‌گیری سرعت واقعی اتصال..."
-        Thread {
-            var ping = -1L; var down = -1.0; var up = -1.0; var err = ""
-            try {
-                val p0 = System.nanoTime(); URL("https://speed.cloudflare.com/__down?bytes=1000").openStream().use { it.readBytes() }; ping = (System.nanoTime() - p0) / 1_000_000
-                val bytes = 8_000_000
-                val d0 = System.nanoTime(); var total = 0L
-                URL("https://speed.cloudflare.com/__down?bytes=$bytes").openStream().use { input -> val buf = ByteArray(65536); while (true) { val n = input.read(buf); if (n < 0) break; total += n } }
-                val ds = (System.nanoTime() - d0) / 1_000_000_000.0; if (ds > 0) down = total * 8.0 / ds / 1_000_000.0
-                val payload = ByteArray(2_000_000) { (it * 31).toByte() }
-                val u = URL("https://speed.cloudflare.com/__up"); val c = (u.openConnection() as HttpURLConnection).apply { requestMethod = "POST"; doOutput = true; connectTimeout = 20000; readTimeout = 30000; setRequestProperty("Content-Type", "application/octet-stream"); setFixedLengthStreamingMode(payload.size) }
-                val u0 = System.nanoTime(); c.outputStream.use { it.write(payload) }; c.inputStream.use { it.readBytes() }; val us = (System.nanoTime() - u0) / 1_000_000_000.0; if (us > 0) up = payload.size * 8.0 / us / 1_000_000.0; c.disconnect()
-            } catch (e: Exception) { err = e.message ?: "خطا در تست سرعت" }
-            runOnUiThread { speedButton.isEnabled = true; speedStatus.text = if (down >= 0 && up >= 0) "پینگ اولیه: ${ping} ms   |   دانلود: ${"%.1f".format(down)} Mbps   |   آپلود: ${"%.1f".format(up)} Mbps" else "تست کامل نشد: $err" }
-        }.start()
-    }
-
-    private fun start(list: List<String>) {
+    // ---------- تست لیست ----------
+    private fun start(list: List<String>, d: String) {
         if (list.isEmpty()) { status.text = "DNS مناسبی پیدا نشد"; return }
         busy = true; good.clear(); out.removeAllViews(); bar.max = list.size; bar.progress = 0
-        val d = dom.text.toString().trim().ifBlank { "google.com" }
+        tabBtns[1].text = "📋 لیست DNS"
+        listInfo.text = "در حال تست..."
         val t = (tmo.selectedItem as String).toInt() * 1000
         val w6 = v6.isChecked
         val pool = Executors.newFixedThreadPool((thr.selectedItem as String).toInt())
@@ -232,12 +474,30 @@ class MainActivity : Activity() {
 
     private fun show() {
         out.removeAllViews()
-        good.sortedBy { it.second }.forEach { (ip, ms) ->
-            out.addView(TextView(this).apply {
-                text = "$ip   $ms ms"; textSize = 15f; setPadding(0, 18, 0, 18)
-                layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
-                setOnClickListener { conn.setText(ip); Toast.makeText(this@MainActivity, "برای اتصال انتخاب شد", Toast.LENGTH_SHORT).show() }
+        val s = good.sortedBy { it.second }
+        tabBtns[1].text = "📋 لیست DNS (${s.size})"
+        listInfo.text = if (s.isEmpty()) "DNS سالمی پیدا نشد." else "${s.size} DNS سالم · روی هرکدام بزنی برای اتصال انتخاب می‌شود"
+        s.forEach { (ip, ms) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR
+                background = rip(CARD); setPadding(dp(14), dp(10), dp(14), dp(10)); layoutParams = lp(top = 8)
+                isClickable = true
+                setOnClickListener {
+                    conn.setText(ip); select(2)
+                    Toast.makeText(this@MainActivity, "برای اتصال انتخاب شد", Toast.LENGTH_SHORT).show()
+                }
+            }
+            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            top.addView(TextView(this).apply {
+                text = ip; textSize = 15f; setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            top.addView(TextView(this).apply {
+                text = "$ms ms"; textSize = 14f; setTextColor(if (ms < 80) GREEN else if (ms < 200) AMBER else RED)
             })
+            row.addView(top)
+            val m = meta[ip]
+            if (!m.isNullOrBlank()) row.addView(txt(m, 12f, MUT))
+            out.addView(row)
         }
     }
 
@@ -277,5 +537,160 @@ class MainActivity : Activity() {
             p += rl
         }
         return false
+    }
+
+    // ---------- تست سرعت (مثل Speedtest: پینگ، دانلود، آپلود) ----------
+    private fun speedTest() {
+        if (speedBusy.get()) { speedCancel = true; phaseTv.text = "در حال توقف..."; return }
+        speedBusy.set(true); speedCancel = false
+        speedBtn.text = "⏹ توقف تست"
+        listOf(pingTv, jitTv, dnsTv, dlTv, ulTv, srvTv).forEach { it.text = "—" }
+        gauge.reset("ms", AMBER)
+        val dnsIp = activeDns
+        Thread {
+            var err: String? = null
+            try {
+                // سرعت پاسخ DNS انتخاب‌شده
+                if (dnsIp != null) {
+                    val ms = try { query(dnsIp, "speed.cloudflare.com", 3000) } catch (e: Exception) { -1 }
+                    runOnUiThread { dnsTv.text = if (ms >= 0) "$ms ms" else "ناموفق" }
+                } else {
+                    runOnUiThread { dnsTv.text = "پیش‌فرض" }
+                }
+
+                // پینگ و جیتر (درخواست اول برای گرم‌شدن اتصال حساب نمی‌شود)
+                runOnUiThread { phaseTv.text = "سنجش پینگ..." }
+                val pings = ArrayList<Int>()
+                var colo = ""
+                for (i in 0 until 9) {
+                    if (speedCancel) break
+                    val c = URL("https://speed.cloudflare.com/__down?bytes=0").openConnection() as HttpURLConnection
+                    c.connectTimeout = 6000; c.readTimeout = 6000; c.useCaches = false
+                    val t0 = System.nanoTime()
+                    c.inputStream.use { s -> val bb = ByteArray(512); while (s.read(bb) >= 0) { } }
+                    val ms = ((System.nanoTime() - t0) / 1_000_000).toInt()
+                    if (i == 0) {
+                        colo = c.getHeaderField("cf-meta-colo") ?: ""
+                    } else {
+                        pings.add(ms)
+                        runOnUiThread { gauge.update(ms.toFloat(), "ms", AMBER) }
+                    }
+                }
+                if (speedCancel) return@Thread
+                if (pings.isEmpty()) throw Exception("no ping")
+                val best = pings.minOrNull() ?: 0
+                var jit = 0.0
+                for (k in 1 until pings.size) jit += Math.abs(pings[k] - pings[k - 1]).toDouble()
+                jit = if (pings.size > 1) jit / (pings.size - 1) else 0.0
+                val srv = if (colo.isNotEmpty()) "Cloudflare $colo" else "Cloudflare"
+                runOnUiThread {
+                    pingTv.text = "$best ms"
+                    jitTv.text = String.format(Locale.US, "%.0f ms", jit)
+                    srvTv.text = srv
+                }
+
+                // دانلود
+                runOnUiThread { phaseTv.text = "تست دانلود..."; gauge.reset("Mbps", ACC) }
+                val dl = measure(false, 8, ACC)
+                if (speedCancel) return@Thread
+                if (dl <= 0.0) throw Exception("no download")
+                runOnUiThread { dlTv.text = String.format(Locale.US, "%.1f Mbps", dl); gauge.update(dl.toFloat(), "Mbps", ACC) }
+
+                // آپلود
+                runOnUiThread { phaseTv.text = "تست آپلود..."; gauge.reset("Mbps", PURPLE) }
+                val ul = measure(true, 8, PURPLE)
+                if (speedCancel) return@Thread
+                if (ul <= 0.0) throw Exception("no upload")
+                runOnUiThread { ulTv.text = String.format(Locale.US, "%.1f Mbps", ul); gauge.update(ul.toFloat(), "Mbps", PURPLE) }
+            } catch (e: Exception) {
+                if (!speedCancel) err = "تست ناموفق بود (اینترنت را چک کن)"
+            } finally {
+                speedBusy.set(false)
+                val er = err
+                val cancelled = speedCancel
+                runOnUiThread {
+                    speedBtn.text = "▶ شروع تست سرعت"
+                    phaseTv.text = er ?: if (cancelled) "متوقف شد" else "تمام شد ✅"
+                }
+            }
+        }.start()
+    }
+
+    // چند اتصال هم‌زمان؛ ۱.۵ ثانیه‌ی اول (گرم‌شدن) از میانگین نهایی کم می‌شود
+    private fun measure(up: Boolean, secs: Int, color: Int): Double {
+        val total = AtomicLong()
+        val stop = AtomicBoolean(false)
+        val conns = CopyOnWriteArrayList<HttpURLConnection>()
+        val chunk = ByteArray(65536).also { Random.nextBytes(it) }
+        val workers = (0 until 4).map {
+            Thread {
+                val buf = ByteArray(65536)
+                while (!stop.get()) {
+                    var cur: HttpURLConnection? = null
+                    try {
+                        if (up) {
+                            val size = 12_000_000
+                            val c = URL("https://speed.cloudflare.com/__up").openConnection() as HttpURLConnection
+                            cur = c
+                            c.requestMethod = "POST"; c.doOutput = true; c.useCaches = false
+                            c.connectTimeout = 6000; c.readTimeout = 10000
+                            c.setFixedLengthStreamingMode(size)
+                            c.setRequestProperty("Content-Type", "application/octet-stream")
+                            conns.add(c)
+                            c.outputStream.use { o ->
+                                var sent = 0
+                                while (sent < size && !stop.get()) {
+                                    val n = minOf(chunk.size, size - sent)
+                                    o.write(chunk, 0, n); sent += n; total.addAndGet(n.toLong())
+                                }
+                            }
+                            if (!stop.get()) c.inputStream.use { s -> while (s.read(buf) >= 0) { } }
+                        } else {
+                            val c = URL("https://speed.cloudflare.com/__down?bytes=25000000").openConnection() as HttpURLConnection
+                            cur = c
+                            c.connectTimeout = 6000; c.readTimeout = 6000; c.useCaches = false
+                            conns.add(c)
+                            c.inputStream.use { s ->
+                                while (!stop.get()) {
+                                    val n = s.read(buf)
+                                    if (n < 0) break
+                                    total.addAndGet(n.toLong())
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        if (!stop.get()) { try { Thread.sleep(300) } catch (x: Exception) { } }
+                    } finally {
+                        try { cur?.disconnect() } catch (x: Exception) { }
+                    }
+                }
+            }.also { t -> t.isDaemon = true; t.start() }
+        }
+
+        val start = System.nanoTime()
+        val end = start + secs * 1_000_000_000L
+        var lastT = start; var lastB = 0L
+        var warmB = -1L; var warmT = 0L
+        var live = 0.0
+        var endT = start; var endB = 0L
+        while (true) {
+            try { Thread.sleep(150) } catch (e: InterruptedException) { break }
+            val now = System.nanoTime(); val b = total.get()
+            endT = now; endB = b
+            if (speedCancel || now >= end) break
+            val dt = (now - lastT) / 1e9
+            val inst = (b - lastB) * 8.0 / dt / 1e6
+            live = if (live == 0.0) inst else live * 0.6 + inst * 0.4
+            lastT = now; lastB = b
+            if (warmB < 0 && now - start >= 1_500_000_000L) { warmB = b; warmT = now }
+            val lv = live.toFloat()
+            runOnUiThread { gauge.update(lv, "Mbps", color) }
+        }
+        stop.set(true)
+        for (c in conns) { try { c.disconnect() } catch (e: Exception) { } }
+        workers.forEach { try { it.join(500) } catch (e: Exception) { } }
+        if (speedCancel) return 0.0
+        return if (warmB >= 0 && endT > warmT) (endB - warmB) * 8.0 / ((endT - warmT) / 1e9) / 1e6
+        else endB * 8.0 / ((endT - start) / 1e9) / 1e6
     }
 }
