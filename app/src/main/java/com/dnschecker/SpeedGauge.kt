@@ -18,7 +18,7 @@ class SpeedGauge(c: Context) : View(c) {
     private var maxV = 10f
     private var v = 0f
     private var unit = "Mbps"
-    private var accent = Color.parseColor("#22D3EE")
+    private var accent = Color.parseColor("#35E0FF")
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
 
@@ -51,12 +51,17 @@ class SpeedGauge(c: Context) : View(c) {
         p.style = Paint.Style.STROKE
         p.strokeWidth = stroke
         p.strokeCap = Paint.Cap.ROUND
-        p.color = Color.parseColor("#1B2750")
+        p.color = Color.parseColor("#263B61")
         cv.drawArc(r, 135f, 270f, false, p)
 
         val frac = (v / maxV).coerceIn(0f, 1f)
         if (frac > 0.003f) {
             p.color = accent
+            p.alpha = 55
+            p.strokeWidth = stroke * 1.8f
+            cv.drawArc(r, 135f, 270f * frac, false, p)
+            p.alpha = 255
+            p.strokeWidth = stroke
             cv.drawArc(r, 135f, 270f * frac, false, p)
         }
 

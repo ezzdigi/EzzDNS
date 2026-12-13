@@ -33,16 +33,16 @@ private const val VIP_BUY = "https://ezzdigi.com"
 
 class MainActivity : Activity() {
     // ---------- رنگ‌ها (تم تیره، نوشته‌ها سفید) ----------
-    private val BG = Color.parseColor("#070D1F")
-    private val CARD = Color.parseColor("#111A33")
-    private val CARD2 = Color.parseColor("#1B2750")
-    private val ACC = Color.parseColor("#22D3EE")
-    private val ACC2 = Color.parseColor("#0E7490")
+    private val BG = Color.parseColor("#070B18")
+    private val CARD = Color.parseColor("#10182B")
+    private val CARD2 = Color.parseColor("#1A2944")
+    private val ACC = Color.parseColor("#35E0FF")
+    private val ACC2 = Color.parseColor("#1768E8")
     private val GREEN = Color.parseColor("#34D399")
     private val AMBER = Color.parseColor("#FBBF24")
-    private val PURPLE = Color.parseColor("#A78BFA")
+    private val PURPLE = Color.parseColor("#A66BFF")
     private val RED = Color.parseColor("#F87171")
-    private val MUT = Color.parseColor("#9AA7C7")
+    private val MUT = Color.parseColor("#91A4C7")
     private val WHITE = Color.WHITE
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -100,9 +100,13 @@ class MainActivity : Activity() {
     private fun lp(w: Int = MATCH, h: Int = WRAP, top: Int = 0) =
         LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
 
-    private fun bg(color: Int, r: Int = 12, stroke: Int = 0) = GradientDrawable().apply {
+    private fun bg(color: Int, r: Int = 16, stroke: Int = 0) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(r).toFloat(); if (stroke != 0) setStroke(dp(1), stroke)
     }
+
+    private fun neonGradient(radius: Int = 16): Drawable = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#1768E8"), Color.parseColor("#6844D8"))
+    ).apply { cornerRadius = dp(radius).toFloat() }
 
     private fun rip(color: Int, r: Int = 12): Drawable =
         RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), bg(color, r), null)
@@ -113,7 +117,8 @@ class MainActivity : Activity() {
 
     private fun btn(t: String, color: Int = CARD2, top: Int = 10, f: () -> Unit) = Button(this).apply {
         text = t; setTextColor(WHITE); isAllCaps = false; textSize = 14f
-        background = rip(color)
+        background = if (color == ACC2) neonGradient(16) else rip(color, 16)
+        elevation = dp(if (color == ACC2) 5 else 1).toFloat()
         minHeight = 0; minimumHeight = dp(44); minWidth = 0; minimumWidth = 0
         setPadding(dp(12), dp(8), dp(12), dp(8))
         layoutParams = lp(top = top)
@@ -130,7 +135,7 @@ class MainActivity : Activity() {
 
     private fun et(h: String) = EditText(this).apply {
         hint = h; setHintTextColor(MUT); setTextColor(WHITE); textSize = 14f
-        background = bg(CARD, 12, CARD2); setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = bg(CARD, 16, CARD2); setPadding(dp(12), dp(10), dp(12), dp(10))
         layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
         layoutParams = lp(top = 8)
     }
@@ -169,7 +174,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
         }
         val cell = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = bg(CARD, 12, CARD2)
+            orientation = LinearLayout.VERTICAL; background = bg(CARD, 18, CARD2)
             setPadding(dp(6), dp(10), dp(6), dp(10)); gravity = Gravity.CENTER_HORIZONTAL
         }
         cell.addView(TextView(this).apply { text = title; textSize = 12f; setTextColor(MUT); gravity = Gravity.CENTER })
@@ -200,7 +205,7 @@ class MainActivity : Activity() {
     private fun select(i: Int) {
         pages.forEachIndexed { k, p -> p.visibility = if (k == i) View.VISIBLE else View.GONE }
         tabBtns.forEachIndexed { k, b ->
-            b.background = rip(if (k == i) ACC2 else CARD, 12)
+            b.background = if (k == i) neonGradient(14) else rip(CARD, 14)
             b.setTextColor(WHITE)
         }
         if (i == 2) vipOnOpen()
@@ -220,11 +225,14 @@ class MainActivity : Activity() {
         // کادر بالا: نام برنامه + دکمه‌ی «سایت» و «تلگرام» (فقط اسم، بدون آدرس)
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = bg(CARD, 16, CARD2); setPadding(dp(14), dp(8), dp(10), dp(8))
+            background = bg(CARD, 20, Color.parseColor("#263B61")); setPadding(dp(14), dp(10), dp(10), dp(10)); elevation = dp(3).toFloat()
         }
         head.addView(TextView(this).apply {
-            text = "EzzDNS-GAMING"; textSize = 16f; setSingleLine(); setTextColor(WHITE); typeface = Typeface.DEFAULT_BOLD
+            text = "EzzDNS"; textSize = 21f; setSingleLine(); setTextColor(ACC); typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(TextView(this).apply {
+            text = "GAMING  •  DNS LAB"; textSize = 9f; setTextColor(MUT); typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) })
         head.addView(linkBtn("🌐 سایت", "https://ezzdigi.com"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
         head.addView(linkBtn("✈️ تلگرام", "https://t.me/ezzdigii"),
@@ -232,12 +240,12 @@ class MainActivity : Activity() {
         root.addView(head, lp())
 
         // نوار تب‌ها
-        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, dp(6)) }
+        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(10)) }
         val titles = listOf("🧪 تست", "📂 ورودی", "💎 DNS ویژه", "⚡ اتصال/سرعت")
         tabBtns = titles.mapIndexed { i, t ->
             Button(this).apply {
-                text = t; isAllCaps = false; textSize = 12f; setSingleLine()
-                minHeight = 0; minimumHeight = dp(40); minWidth = 0; minimumWidth = 0
+                text = t; isAllCaps = false; textSize = 11f; setSingleLine(); typeface = Typeface.DEFAULT_BOLD
+                minHeight = 0; minimumHeight = dp(46); minWidth = 0; minimumWidth = 0
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 setOnClickListener { select(i) }
             }
@@ -272,6 +280,30 @@ class MainActivity : Activity() {
 
     // ---------- تب ۱: تست + نتایج (ثابت) ----------
     private fun buildMainPage(p: LinearLayout) {
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#172B54"), Color.parseColor("#171B3A"), Color.parseColor("#102B3B")))
+                .apply { cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.parseColor("#34547C")) }
+            setPadding(dp(18), dp(16), dp(18), dp(16)); elevation = dp(4).toFloat()
+            layoutParams = lp(top = 2)
+        }
+        hero.addView(TextView(this).apply {
+            text = "✦  PERFORMANCE CENTER"; textSize = 10f; setTextColor(ACC); typeface = Typeface.DEFAULT_BOLD
+        })
+        hero.addView(TextView(this).apply {
+            text = "DNS GAMING"; textSize = 25f; setTextColor(WHITE); typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            layoutParams = lp(top = 5)
+        })
+        hero.addView(TextView(this).apply {
+            text = "پیدا کردن DNS سریع‌تر؛ پینگ کمتر، اتصال پایدارتر"; textSize = 12f; setTextColor(Color.parseColor("#C0D2F2"))
+            layoutParams = lp(top = 3)
+        })
+        p.addView(hero)
+        p.addView(TextView(this).apply {
+            text = "تنظیمات تست و انتخاب سرور"; textSize = 13f; setTextColor(ACC); typeface = Typeface.DEFAULT_BOLD
+            layoutParams = lp(top = 14)
+        })
         // دامنه‌ی تست (دستی) + پیشنهادها
         val dRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutParams = lp(top = 2) }
         domEt = et("دامنه‌ی تست؛ مثلاً example.com").apply { setSingleLine(); setText("google.com") }
@@ -320,6 +352,7 @@ class MainActivity : Activity() {
 
     // ---------- تب ۲: لیست ورودی (متن / فایل txt) ----------
     private fun buildInputPage(p: LinearLayout) {
+        p.addView(TextView(this).apply { text = "CUSTOM DNS INPUT"; textSize = 10f; setTextColor(ACC); typeface = Typeface.DEFAULT_BOLD; layoutParams = lp(top = 8) })
         p.addView(lab("لیست DNS (هر خط یک آی‌پی؛ IPv4 یا IPv6)", 6))
         box = et("8.8.8.8\n1.1.1.1\n...").apply { minLines = 8; gravity = Gravity.TOP or Gravity.START }
         p.addView(box)
@@ -340,6 +373,7 @@ class MainActivity : Activity() {
 
     // ---------- تب ۳: اتصال و سرعت ----------
     private fun buildConnectPage(p: LinearLayout) {
+        p.addView(TextView(this).apply { text = "LIVE CONNECTION"; textSize = 10f; setTextColor(ACC); typeface = Typeface.DEFAULT_BOLD; layoutParams = lp(top = 8) })
         p.addView(lab("اتصال واقعی به DNS", 6))
         connSel = txt("هنوز DNSای انتخاب نشده؛ در تب تست یا DNS ویژه روی یکی بزن", 13f, MUT)
         connSel.layoutParams = lp(top = 6)
@@ -354,7 +388,8 @@ class MainActivity : Activity() {
         connStatus.layoutParams = lp(top = 8)
         p.addView(connStatus)
 
-        p.addView(lab("تست سرعت", 22))
+        p.addView(TextView(this).apply { text = "NETWORK PERFORMANCE"; textSize = 10f; setTextColor(PURPLE); typeface = Typeface.DEFAULT_BOLD; layoutParams = lp(top = 18) })
+        p.addView(lab("تست سرعت", 5))
         gauge = SpeedGauge(this).also { it.layoutParams = lp(h = dp(250), top = 6) }
         p.addView(gauge)
         phaseTv = txt("آماده", 13f, MUT).apply { gravity = Gravity.CENTER; layoutParams = lp(top = 0) }
@@ -702,7 +737,7 @@ class MainActivity : Activity() {
         // --- بعد از ورود ---
         vAcc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         vStat = txt("", 13f).apply {
-            background = bg(CARD, 12, CARD2); setPadding(dp(12), dp(10), dp(12), dp(10)); layoutParams = lp(top = 2)
+            background = bg(CARD, 16, CARD2); setPadding(dp(12), dp(10), dp(12), dp(10)); layoutParams = lp(top = 2)
         }
         vAcc.addView(vStat)
         val r2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
