@@ -8,6 +8,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import java.io.ByteArrayOutputStream
 import java.net.*
 import java.util.concurrent.*
@@ -27,60 +30,108 @@ class MainActivity : Activity() {
     private lateinit var tmo: Spinner
     private lateinit var thr: Spinner
     private lateinit var cty: Spinner
-    private val countries = linkedMapOf("ترکیه" to "tr", "ایران" to "ir", "آلمان" to "de", "هلند" to "nl", "ارمنستان" to "am", "گرجستان" to "ge", "امارات" to "ae")
+    private val countries = linkedMapOf(
+        "ایران" to "ir", "ترکیه" to "tr", "آلمان" to "de", "هلند" to "nl",
+        "آمریکا" to "us", "انگلستان" to "gb", "فرانسه" to "fr", "لهستان" to "pl",
+        "بلغارستان" to "bg", "رومانی" to "ro", "سوئد" to "se", "فنلاند" to "fi",
+        "اسپانیا" to "es", "ایتالیا" to "it", "کانادا" to "ca", "ژاپن" to "jp",
+        "سنگاپور" to "sg", "هند" to "in", "استرالیا" to "au", "سوئیس" to "ch",
+        "بلژیک" to "be", "اتریش" to "at", "جمهوری چک" to "cz", "اوکراین" to "ua",
+        "قزاقستان" to "kz", "عربستان" to "sa", "امارات" to "ae", "قطر" to "qa",
+        "ارمنستان" to "am", "گرجستان" to "ge", "برزیل" to "br"
+    )
     private val good = CopyOnWriteArrayList<Pair<String, Int>>()
     @Volatile private var busy = false
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        window.statusBarColor = Color.rgb(7, 12, 27)
+        window.navigationBarColor = Color.rgb(7, 12, 27)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 56, 32, 32) }
-        setContentView(ScrollView(this).apply { addView(root) })
-        fun add(v: View) = root.addView(v)
-        fun lab(t: String) = TextView(this).apply { text = t; textSize = 13f; setPadding(0, 16, 0, 0) }
-        fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; setOnClickListener { f() } }
-        fun spin(items: List<String>, def: Int = 0) = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items); setSelection(def)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(20, 24, 20, 28)
+            setBackgroundColor(0xFF070C1B.toInt())
         }
-        add(TextView(this).apply { text = "EzzDNS"; textSize = 24f })
-        box = EditText(this).apply {
-            hint = "هر خط یک DNS (IPv4 یا IPv6)"; minLines = 6; gravity = Gravity.TOP or Gravity.START
-            layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
+        fun lp() = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 }
+        fun label(t: String, size: Float = 13f, color: Int = 0xFF9BAAC5.toInt()) =
+            TextView(this).apply { text=t; textSize=size; setTextColor(color); setPadding(0,5,0,9) }
+        fun card() = LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL; setPadding(18,16,18,18); elevation=5f
+            background=GradientDrawable().apply { setColor(0xFF111C34.toInt()); cornerRadius=22f; setStroke(1,0xFF263B5D.toInt()) }
         }
-        add(box)
-        add(btn("📂 وارد کردن فایل txt") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE), 2) })
-        v4 = CheckBox(this).apply { text = "IPv4"; isChecked = true }
-        v6 = CheckBox(this).apply { text = "IPv6"; isChecked = true }
-        add(LinearLayout(this).apply { addView(v4); addView(v6) })
-        add(lab("دامنه‌ی تست")); dom = spin(listOf("google.com", "youtube.com", "instagram.com")); add(dom)
-        add(lab("مهلت (ثانیه)")); tmo = spin(listOf("1", "2", "3", "5"), 1); add(tmo)
-        add(lab("تعداد تست هم‌زمان")); thr = spin(listOf("20", "50", "100"), 1); add(thr)
-        add(btn("▶ شروع تست لیست") { if (!busy) start(parse(box.text.toString())) })
-        add(lab("DNS کشورها")); cty = spin(countries.keys.toList()); add(cty)
-        add(btn("🌍 دریافت از کشور و تست") { byCountry() })
-        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); add(bar)
-        status = TextView(this).apply { text = "آماده" }; add(status)
-        add(lab("DNSهای سالم (روی هرکدام بزنی برای اتصال انتخاب می‌شود)"))
-        out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        add(out)
-        add(btn("کپی همه") {
-            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dns", ips()))
-            Toast.makeText(this, "کپی شد", Toast.LENGTH_SHORT).show()
+        fun addCard(c: LinearLayout) { root.addView(c, lp()) }
+        fun addIn(c: LinearLayout, v: View) { c.addView(v, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=9 }) }
+        fun action(t: String, primary: Boolean=false, f: () -> Unit) = Button(this).apply {
+            text=t; isAllCaps=false; textSize=14f
+            setTextColor(if(primary) Color.BLACK else 0xFFEAF2FF.toInt())
+            background=GradientDrawable().apply { cornerRadius=16f; setColor(if(primary) 0xFFFF8A24.toInt() else 0xFF20314F.toInt()) }
+            setOnClickListener { f() }
+        }
+        fun edit(h: String, lines: Int=1) = EditText(this).apply {
+            hint=h; setTextColor(Color.WHITE); setHintTextColor(0xFF7183A3.toInt()); textSize=14f
+            setPadding(14,12,14,12); minLines=lines
+            background=GradientDrawable().apply { setColor(0xFF0A1429.toInt()); cornerRadius=14f; setStroke(1,0xFF314767.toInt()) }
+            layoutDirection=View.LAYOUT_DIRECTION_LTR; textDirection=View.TEXT_DIRECTION_LTR
+        }
+        fun spin(items: List<String>, def: Int=0) = Spinner(this).apply {
+            adapter=ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items); setSelection(def)
+        }
+
+        val hero=card().apply { background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF1B345C.toInt(),0xFF101A31.toInt())).apply { cornerRadius=26f; setStroke(1,0xFFFF8A24.toInt()) } }
+        addIn(hero,TextView(this).apply { text="EzzDNS"; textSize=29f; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFFFF922E.toInt()) })
+        addIn(hero,label("GAMING DNS TOOL  •  استخراج و بررسی DNS",11f,0xFFB7C7E2.toInt()))
+        addCard(hero)
+
+        val input=card()
+        addIn(input,label("01  /  لیست DNS",17f,Color.WHITE))
+        box=edit("هر خط یک DNS (IPv4 یا IPv6)",5).apply { gravity=Gravity.TOP or Gravity.START }; addIn(input,box)
+        addIn(input,action("وارد کردن فایل TXT") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE),2)
         })
-        add(btn("ذخیره txt") {
+        v4=CheckBox(this).apply { text="IPv4"; setTextColor(Color.WHITE); isChecked=true }
+        v6=CheckBox(this).apply { text="IPv6"; setTextColor(Color.WHITE); isChecked=true }
+        addIn(input,LinearLayout(this).apply { addView(v4); addView(v6) }); addCard(input)
+
+        val test=card()
+        addIn(test,label("02  /  تنظیمات تست",17f,Color.WHITE))
+        addIn(test,label("دامنه‌ی تست")); dom=spin(listOf("google.com","youtube.com","instagram.com")); addIn(test,dom)
+        addIn(test,label("مهلت پاسخ (ثانیه)")); tmo=spin(listOf("1","2","3","5"),1); addIn(test,tmo)
+        addIn(test,label("تعداد تست هم‌زمان")); thr=spin(listOf("20","50","100"),1); addIn(test,thr)
+        addIn(test,action("شروع تست DNS",true) { if(!busy) start(parse(box.text.toString())) }); addCard(test)
+
+        val country=card()
+        addIn(country,label("03  /  استخراج بر اساس لوکیشن",17f,Color.WHITE))
+        addIn(country,label("کشور را انتخاب کن تا DNSهای عمومی دریافت و بررسی شوند."))
+        cty=spin(countries.keys.toList()); addIn(country,cty)
+        addIn(country,action("دریافت DNS و شروع تست",true) { byCountry() }); addCard(country)
+
+        val results=card()
+        addIn(results,label("04  /  وضعیت و نتایج",17f,Color.WHITE))
+        bar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
+            progressTintList=android.content.res.ColorStateList.valueOf(0xFFFF922E.toInt())
+        }; addIn(results,bar)
+        status=label("آماده برای شروع",13f,0xFFFFB36D.toInt()); addIn(results,status)
+        addIn(results,label("DNSهای سالم — برای انتخاب، روی نتیجه بزن",12f))
+        out=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; addIn(results,out)
+        addIn(results,action("کپی همه DNSهای سالم") {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dns",ips()))
+            Toast.makeText(this,"کپی شد",Toast.LENGTH_SHORT).show()
+        })
+        addIn(results,action("ذخیره نتایج به‌صورت TXT") {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE)
-                .putExtra(Intent.EXTRA_TITLE, "healthy-dns.txt"), 1)
-        })
-        add(lab("اتصال واقعی"))
-        conn = EditText(this).apply {
-            hint = "آی‌پی DNS؛ یا روی یکی از نتایج بزن"; setSingleLine()
-            layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
-        }
-        add(conn)
-        add(btn("🔌 اتصال") { connect() })
-        add(btn("⏹ قطع اتصال") {
-            startService(Intent(this, DnsVpnService::class.java).setAction("stop")); status.text = "اتصال قطع شد"
-        })
+                .putExtra(Intent.EXTRA_TITLE,"healthy-dns.txt"),1)
+        }); addCard(results)
+
+        val connect=card()
+        addIn(connect,label("05  /  اتصال DNS",17f,Color.WHITE))
+        conn=edit("آی‌پی DNS یا انتخاب از نتایج"); addIn(connect,conn)
+        addIn(connect,action("اتصال",true) { connect() })
+        addIn(connect,action("قطع اتصال") {
+            startService(Intent(this,DnsVpnService::class.java).setAction("stop")); status.text="اتصال قطع شد"
+        }); addCard(connect)
+        root.addView(label("EzzDNS  •  SMART DNS DISCOVERY",10f,0xFF647694.toInt()).apply { gravity=Gravity.CENTER },lp())
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -161,10 +212,12 @@ class MainActivity : Activity() {
         out.removeAllViews()
         good.sortedBy { it.second }.forEach { (ip, ms) ->
             out.addView(TextView(this).apply {
-                text = "$ip   $ms ms"; textSize = 15f; setPadding(0, 18, 0, 18)
+                text = "$ip       $ms ms"; textSize = 14f; setTextColor(0xFFBDEBD0.toInt())
+                setPadding(14, 15, 14, 15); gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR; textDirection = View.TEXT_DIRECTION_LTR
+                background = GradientDrawable().apply { setColor(0xFF0B2430.toInt()); cornerRadius = 13f; setStroke(1,0xFF267B68.toInt()) }
                 setOnClickListener { conn.setText(ip); Toast.makeText(this@MainActivity, "برای اتصال انتخاب شد", Toast.LENGTH_SHORT).show() }
-            })
+            }, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=7 })
         }
     }
 
