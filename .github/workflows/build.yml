@@ -8,6 +8,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Extract project from EzzDNS.zip
+        run: |
+          if [ -f EzzDNS.zip ]; then
+            rm -rf app
+            unzip -o EzzDNS.zip -x ".github/*"
+          fi
+          echo "---- project files ----"
+          find app -type f | sort || true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
