@@ -3,6 +3,11 @@ package com.dnschecker
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
+import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -14,6 +19,7 @@ import java.util.concurrent.Executors
 class DnsVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var run = false
+    private var wakeW: FileDescriptor? = null   // سر نوشتن لوله‌ی بیدارباش (برای قطع اتصال)
     private val pool = Executors.newCachedThreadPool()
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
@@ -22,22 +28,51 @@ class DnsVpnService : VpnService() {
         halt()
         val t = Builder().setSession("EzzDNS").addAddress("10.0.0.2", 24)
             .addDnsServer("10.0.0.1").addRoute("10.0.0.1", 32).establish() ?: return START_NOT_STICKY
-        tun = t; run = true
-        Thread { loop(t, dns) }.start()
+        val pipe = Os.pipe()   // [0] = خواندن، [1] = نوشتن
+        tun = t; run = true; wakeW = pipe[1]
+        Thread { loop(t, dns, pipe[0]) }.start()
         return START_NOT_STICKY
     }
 
-    private fun halt() { run = false; try { tun?.close() } catch (e: Exception) {}; tun = null }
+    private fun halt() {
+        run = false
+        // حلقه تا قطع اتصال کاملاً خواب است؛ با یک بایت در لوله بیدارش می‌کنیم تا همان لحظه تمام شود
+        val w = wakeW; wakeW = null
+        if (w != null) {
+            try { Os.write(w, ByteArray(1), 0, 1) } catch (e: Exception) {}
+            try { Os.close(w) } catch (e: Exception) {}
+        }
+        try { tun?.close() } catch (e: Exception) {}
+        tun = null
+    }
     override fun onDestroy() { halt(); super.onDestroy() }
     override fun onRevoke() { halt(); super.onRevoke() }
 
-    private fun loop(t: ParcelFileDescriptor, dns: String) {
+    private fun loop(t: ParcelFileDescriptor, dns: String, wakeR: FileDescriptor) {
         val inp = FileInputStream(t.fileDescriptor)
         val outp = FileOutputStream(t.fileDescriptor)
         val buf = ByteArray(32767)
+        // قبلاً حلقه بدون هیچ انتظاری مدام read می‌زد (مصرف ۱۰۰٪ یک هسته‌ی CPU = داغ شدن گوشی).
+        // حالا با poll و بدون مهلت می‌خوابد: فقط وقتی بیدار می‌شود که یا بسته‌ی DNS برسد یا قطع اتصال را بزنی.
+        val pfd = StructPollfd()
+        pfd.fd = t.fileDescriptor
+        pfd.events = OsConstants.POLLIN.toShort()
+        val wfd = StructPollfd()
+        wfd.fd = wakeR
+        wfd.events = OsConstants.POLLIN.toShort()
+        val fds = arrayOf(pfd, wfd)
+        val bad = OsConstants.POLLERR or OsConstants.POLLHUP or OsConstants.POLLNVAL
         try {
             while (run) {
+                pfd.revents = 0
+                wfd.revents = 0
+                val ready = try { Os.poll(fds, -1) } catch (e: ErrnoException) { if (e.errno == OsConstants.EINTR) 0 else throw e }
+                if (ready <= 0) continue
+                if (wfd.revents.toInt() != 0) break
+                if ((pfd.revents.toInt() and bad) != 0) break
                 val n = inp.read(buf)
+                if (n < 0) break
+                if (n == 0) { try { Thread.sleep(5) } catch (e: Exception) {}; continue }
                 if (n < 28 || (buf[0].toInt() shr 4) != 4 || buf[9].toInt() != 17) continue
                 val ihl = (buf[0].toInt() and 15) * 4
                 val dport = ((buf[ihl + 2].toInt() and 255) shl 8) or (buf[ihl + 3].toInt() and 255)
@@ -45,7 +80,10 @@ class DnsVpnService : VpnService() {
                 val pkt = buf.copyOf(n)
                 pool.execute { forward(pkt, ihl, dns, outp) }
             }
-        } catch (e: Exception) {}
+        } catch (e: Exception) {
+        } finally {
+            try { Os.close(wakeR) } catch (e: Exception) {}
+        }
     }
 
     private fun forward(p: ByteArray, ihl: Int, dns: String, o: FileOutputStream) {
