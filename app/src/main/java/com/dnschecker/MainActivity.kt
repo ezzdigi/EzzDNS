@@ -195,10 +195,10 @@ class MainActivity : Activity() {
     }
 
     private fun linkBtn(t: String, url: String) = Button(this).apply {
-        text = t; setTextColor(WHITE); isAllCaps = false; textSize = 12f; setSingleLine()
+        text = t; setTextColor(WHITE); isAllCaps = false; textSize = 10f; setSingleLine()
         background = rip(ACC2, 12)
         minHeight = 0; minimumHeight = dp(38); minWidth = 0; minimumWidth = 0
-        setPadding(dp(10), dp(6), dp(10), dp(6))
+        setPadding(dp(5), dp(6), dp(5), dp(6))
         setOnClickListener { openLink(url) }
     }
 
@@ -228,20 +228,24 @@ class MainActivity : Activity() {
             background = bg(CARD, 20, Color.parseColor("#263B61")); setPadding(dp(14), dp(10), dp(10), dp(10)); elevation = dp(3).toFloat()
         }
         head.addView(TextView(this).apply {
-            text = "EzzDNS"; textSize = 21f; setSingleLine(); setTextColor(ACC); typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            text = "EZZDNS-GAMING"; textSize = 17f; setSingleLine(); setTextColor(ACC); typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
         head.addView(TextView(this).apply {
-            text = "GAMING  •  DNS LAB"; textSize = 9f; setTextColor(MUT); typeface = Typeface.DEFAULT_BOLD
+            text = "DNS LAB"; textSize = 8f; setTextColor(MUT); typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) })
         head.addView(linkBtn("🌐 سایت", "https://ezzdigi.com"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
-        head.addView(linkBtn("✈️ تلگرام", "https://t.me/ezzdigii"),
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
+        head.addView(linkBtn("✈️ کانال تلگرام", "https://t.me/ezzdigii"),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(4) })
+        head.addView(linkBtn("📸 اینستاگرام", "https://instagram.com/ezzdigi"),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(4) })
+        head.addView(linkBtn("🎧 پشتیبانی تلگرام", "https://t.me/ezzgametm"),
+            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(4) })
         root.addView(head, lp())
 
         // نوار تب‌ها
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(10)) }
-        val titles = listOf("🧪 تست", "📂 ورودی", "💎 DNS ویژه", "⚡ اتصال/سرعت")
+        val titles = listOf("🧪 تست", "📂 ورودی", "💎 DNS VIP", "⚡ اتصال/سرعت")
         tabBtns = titles.mapIndexed { i, t ->
             Button(this).apply {
                 text = t; isAllCaps = false; textSize = 11f; setSingleLine(); typeface = Typeface.DEFAULT_BOLD
@@ -626,12 +630,12 @@ class MainActivity : Activity() {
         if (::mainT.isInitialized && !busy && mainT.good.isNotEmpty()) show(mainT)
     }
 
-    // نتایج با «اسم» نمایش داده می‌شوند، نه آی‌پی؛ صفحه‌ی اول بدون اکانت فقط ۴ مورد
+    // نتایج با «اسم» نمایش داده می‌شوند، نه آی‌پی؛ صفحه‌ی اول فقط ۲ مورد و DNS VIP حداکثر ۱۵ مورد
     private fun show(t: TestTarget = mainT) {
         t.out.removeAllViews()
         val sorted = t.good.sortedBy { it.second }
         val limited = t === mainT && !vipActive()
-        val shown = if (limited) sorted.take(4) else sorted
+        val shown = if (t === mainT) sorted.take(2) else sorted.take(15)
         t.info.text = if (sorted.isEmpty()) "DNS سالمی پیدا نشد." else "سریع‌ترین‌ها اول · روی هرکدام بزنی برای اتصال انتخاب می‌شود"
         val counters = HashMap<String, Int>()
         shown.forEach { (ip, ms) ->
@@ -720,11 +724,25 @@ class MainActivity : Activity() {
     private fun buildVipPage(p: LinearLayout) {
         // --- فرم ورود ---
         vLogin = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        vLogin.addView(lab("💎 ورود به DNS ویژه (اشتراکی)", 6))
+        vLogin.addView(lab("💎 ورود به DNS VIP (اشتراکی)", 6))
         vUser = et("نام کاربری").apply { setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
         vPass = et("رمز عبور").apply { setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         vLogin.addView(vUser)
-        vLogin.addView(vPass)
+        val passRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        passRow.addView(vPass, LinearLayout.LayoutParams(0, WRAP, 1f))
+        lateinit var passToggle: Button
+        passToggle = btn("👁 نمایش", CARD2, 8) {
+            val showing = (vPass.inputType and InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            val cursor = vPass.selectionStart.coerceAtLeast(0)
+            vPass.inputType = if (showing)
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            vPass.setSelection(cursor.coerceAtMost(vPass.text.length))
+            passToggle.text = if (showing) "👁 نمایش" else "🙈 مخفی"
+        }
+        passRow.addView(passToggle, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
+        vLogin.addView(passRow)
         val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         r1.addView(btn("🔑 ورود", ACC2) { vipLogin() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
         r1.addView(btn("🛒 خرید اشتراک") { openLink(VIP_BUY) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
