@@ -11,6 +11,7 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.net.VpnService
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import org.json.JSONObject
+import java.security.MessageDigest
 
 // ---- تنظیمات سرور اشتراک «DNS ویژه»: بعد از نصب سرور، آدرس‌ها را همین‌جا درست کن ----
 private const val VIP_API = "https://ezzgame.ir/vip/api.php"
@@ -233,19 +235,19 @@ class MainActivity : Activity() {
         head.addView(TextView(this).apply {
             text = "DNS LAB"; textSize = 8f; setTextColor(MUT); typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) })
-        head.addView(linkBtn("🌐 سایت", "https://ezzdigi.com"),
+        head.addView(linkBtn(" سایت", "https://ezzdigi.com"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
-        head.addView(linkBtn("✈️ کانال تلگرام", "https://t.me/ezzdigii"),
+        head.addView(linkBtn(" کانال تلگرام", "https://t.me/ezzdigii"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(4) })
-        head.addView(linkBtn("📸 اینستاگرام", "https://instagram.com/ezzdigi"),
+        head.addView(linkBtn(" اینستاگرام", "https://instagram.com/ezzdigi"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(4) })
-        head.addView(linkBtn("🎧 پشتیبانی تلگرام", "https://t.me/ezzgametm"),
+        head.addView(linkBtn(" پشتیبانی تلگرام", "https://t.me/ezzgametm"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(4) })
         root.addView(head, lp())
 
         // نوار تب‌ها
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(10)) }
-        val titles = listOf("🧪 تست", "📂 ورودی", "💎 DNS VIP", "⚡ اتصال/سرعت")
+        val titles = listOf(" تست", " ورودی", " DNS VIP", " اتصال/سرعت")
         tabBtns = titles.mapIndexed { i, t ->
             Button(this).apply {
                 text = t; isAllCaps = false; textSize = 11f; setSingleLine(); typeface = Typeface.DEFAULT_BOLD
@@ -293,7 +295,7 @@ class MainActivity : Activity() {
             layoutParams = lp(top = 2)
         }
         hero.addView(TextView(this).apply {
-            text = "✦  PERFORMANCE CENTER"; textSize = 10f; setTextColor(ACC); typeface = Typeface.DEFAULT_BOLD
+            text = "  PERFORMANCE CENTER"; textSize = 10f; setTextColor(ACC); typeface = Typeface.DEFAULT_BOLD
         })
         hero.addView(TextView(this).apply {
             text = "DNS GAMING"; textSize = 25f; setTextColor(WHITE); typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
@@ -328,13 +330,13 @@ class MainActivity : Activity() {
         p.addView(LinearLayout(this).apply { layoutParams = lp(top = 2); addView(v4); addView(v6) })
 
         // منبع + کشور
-        src = spin(listOf("🌍 همه‌ی منابع", "public-dns (کشور)", "لیست‌های جهانی", "DNS معروف"))
+        src = spin(listOf(" همه‌ی منابع", "public-dns (کشور)", "لیست‌های جهانی", "DNS معروف"))
         cty = spin(countries.keys.toList())
         val sRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
         sRow.addView(src, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6); topMargin = dp(6) })
         sRow.addView(cty, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6); topMargin = dp(6) })
         p.addView(sRow)
-        p.addView(btn("🌍 دریافت DNS سالم و تست", ACC2, 8) { fetchDns() })
+        p.addView(btn(" دریافت DNS سالم و تست", ACC2, 8) { fetchDns() })
 
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             progressTintList = ColorStateList.valueOf(ACC); layoutParams = lp(top = 8)
@@ -360,12 +362,12 @@ class MainActivity : Activity() {
         p.addView(lab("لیست DNS (هر خط یک آی‌پی؛ IPv4 یا IPv6)", 6))
         box = et("8.8.8.8\n1.1.1.1\n...").apply { minLines = 8; gravity = Gravity.TOP or Gravity.START }
         p.addView(box)
-        p.addView(btn("📂 وارد کردن فایل txt") {
+        p.addView(btn(" وارد کردن فایل txt") {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/*").addCategory(Intent.CATEGORY_OPENABLE), 2)
         })
         p.addView(lab("مهلت (ثانیه)")); tmo = spin(listOf("1", "2", "3", "5"), 1); p.addView(tmo)
         p.addView(lab("تعداد تست هم‌زمان")); thr = spin(listOf("20", "50", "100"), 1); p.addView(thr)
-        p.addView(btn("▶ شروع تست لیست", ACC2, 14) {
+        p.addView(btn("شروع تست لیست", ACC2, 14) {
             if (!busy) {
                 val d = domainOrToast()
                 if (d != null) { select(0); start(parse(box.text.toString()), d) }
@@ -385,8 +387,8 @@ class MainActivity : Activity() {
         conn = et("یا آی‌پی DNS دلخواه خودت را بنویس").apply { setSingleLine() }
         p.addView(conn)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
-        row.addView(btn("🔌 اتصال", ACC2) { connect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
-        row.addView(btn("⏹ قطع اتصال") { disconnect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
+        row.addView(btn(" اتصال", ACC2) { connect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        row.addView(btn("قطع اتصال") { disconnect() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
         p.addView(row)
         connStatus = txt("متصل نیستی (DNS پیش‌فرض گوشی)", 13f, MUT)
         connStatus.layoutParams = lp(top = 8)
@@ -408,7 +410,7 @@ class MainActivity : Activity() {
         p.addView(statRow(c1, c2, c3))
         p.addView(statRow(c4, c5, c6))
 
-        speedBtn = btn("▶ شروع تست سرعت", ACC2, 14) { speedTest() }
+        speedBtn = btn("شروع تست سرعت", ACC2, 14) { speedTest() }
         p.addView(speedBtn)
         p.addView(txt("تست با سرور Cloudflare انجام می‌شود. بعد از اتصال به یک DNS، تست را بگیر تا سرعت با همان DNS سنجیده شود.", 12f, MUT)
             .apply { layoutParams = lp(top = 8) })
@@ -438,7 +440,7 @@ class MainActivity : Activity() {
     private fun go(ip: String, label: String) {
         startService(Intent(this, DnsVpnService::class.java).putExtra("dns", ip))
         activeDns = ip
-        connStatus.text = "متصل شد ✅ DNS فعال: $label"
+        connStatus.text = "متصل شد  DNS فعال: $label"
         connStatus.setTextColor(GREEN)
     }
 
@@ -616,7 +618,7 @@ class MainActivity : Activity() {
                 val n = done.incrementAndGet()
                 runOnUiThread {
                     t.bar.progress = n; t.status.text = "در حال تست..."
-                    if (n == list.size) { busy = false; t.status.text = "تمام شد ✅"; show(t) }
+                    if (n == list.size) { busy = false; t.status.text = "تمام شد "; show(t) }
                 }
             }
         }
@@ -650,7 +652,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     selectedIp = ip; selectedName = name
                     conn.setText("")
-                    connSel.text = "✅ انتخاب‌شده: $name"; connSel.setTextColor(GREEN)
+                    connSel.text = " انتخاب‌شده: $name"; connSel.setTextColor(GREEN)
                     select(3)
                     Toast.makeText(this@MainActivity, "برای اتصال انتخاب شد", Toast.LENGTH_SHORT).show()
                 }
@@ -673,8 +675,8 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; background = bg(CARD, 12, ACC2)
                 setPadding(dp(14), dp(12), dp(14), dp(12)); layoutParams = lp(top = 10)
             }
-            c.addView(txt("🔒 DNSهای بیشتری پیدا شد. برای دیدن همه‌ی آن‌ها وارد اکانت شو.", 13f))
-            c.addView(btn("💎 ورود به اکانت", ACC2, 10) { select(2) })
+            c.addView(txt(" DNSهای بیشتری پیدا شد. برای دیدن همه‌ی آن‌ها وارد اکانت شو.", 13f))
+            c.addView(btn(" ورود به اکانت", ACC2, 10) { select(2) })
             t.out.addView(c)
         }
     }
@@ -724,14 +726,14 @@ class MainActivity : Activity() {
     private fun buildVipPage(p: LinearLayout) {
         // --- فرم ورود ---
         vLogin = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        vLogin.addView(lab("💎 ورود به DNS VIP (اشتراکی)", 6))
+        vLogin.addView(lab(" ورود به DNS VIP (اشتراکی)", 6))
         vUser = et("نام کاربری").apply { setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
         vPass = et("رمز عبور").apply { setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         vLogin.addView(vUser)
         val passRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         passRow.addView(vPass, LinearLayout.LayoutParams(0, WRAP, 1f))
         lateinit var passToggle: Button
-        passToggle = btn("👁 نمایش", CARD2, 8) {
+        passToggle = btn(" نمایش", CARD2, 8) {
             val showing = (vPass.inputType and InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             val cursor = vPass.selectionStart.coerceAtLeast(0)
             vPass.inputType = if (showing)
@@ -739,13 +741,13 @@ class MainActivity : Activity() {
             else
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             vPass.setSelection(cursor.coerceAtMost(vPass.text.length))
-            passToggle.text = if (showing) "👁 نمایش" else "🙈 مخفی"
+            passToggle.text = if (showing) " نمایش" else " مخفی"
         }
         passRow.addView(passToggle, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(6) })
         vLogin.addView(passRow)
         val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        r1.addView(btn("🔑 ورود", ACC2) { vipLogin() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
-        r1.addView(btn("🛒 خرید اشتراک") { openLink(VIP_BUY) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
+        r1.addView(btn(" ورود", ACC2) { vipLogin() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(6) })
+        r1.addView(btn(" خرید اشتراک") { openLink(VIP_BUY) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(6) })
         vLogin.addView(r1)
         vMsg = txt("", 13f, MUT); vMsg.layoutParams = lp(top = 8)
         vLogin.addView(vMsg)
@@ -759,16 +761,16 @@ class MainActivity : Activity() {
         }
         vAcc.addView(vStat)
         val r2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = lp(top = 0) }
-        r2.addView(btn("🔄 بروزرسانی", CARD2, 8) { vipFetch() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
-        r2.addView(btn("🛒 تمدید", CARD2, 8) { openLink(VIP_BUY) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        r2.addView(btn("🚪 خروج", CARD2, 8) { vipLogout() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
+        r2.addView(btn(" بروزرسانی", CARD2, 8) { vipFetch() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(4) })
+        r2.addView(btn(" تمدید", CARD2, 8) { openLink(VIP_BUY) }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        r2.addView(btn(" خروج", CARD2, 8) { vipLogout() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(4) })
         vAcc.addView(r2)
-        vAdminBtn = btn("🛠 پنل مدیریت اشتراک‌ها", ACC2, 8) { openLink(VIP_ADMIN) }
+        vAdminBtn = btn(" پنل مدیریت اشتراک‌ها", ACC2, 8) { openLink(VIP_ADMIN) }
         vAdminBtn.visibility = View.GONE
         vAcc.addView(vAdminBtn)
         vRegion = spin(listOf("—"))
         vAcc.addView(vRegion)
-        vAcc.addView(btn("🧪 تست و نمایش DNSهای سالم", ACC2, 8) { vipTest() })
+        vAcc.addView(btn(" تست و نمایش DNSهای سالم", ACC2, 8) { vipTest() })
         vBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             progressTintList = ColorStateList.valueOf(ACC); layoutParams = lp(top = 8)
         }
@@ -792,6 +794,8 @@ class MainActivity : Activity() {
         "disabled" -> "این حساب غیرفعال شده است"
         "rate_limited" -> "تلاش ناموفق زیاد بود؛ چند دقیقه بعد دوباره امتحان کن"
         "auth" -> "نشست تمام شده؛ دوباره وارد شو"
+        "device_limit" -> "ظرفیت دستگاه‌های این اشتراک تکمیل شده است"
+        "device_not_allowed" -> "این دستگاه برای این اشتراک مجاز نیست"
         else -> "خطای سرور اشتراک"
     }
 
@@ -808,6 +812,13 @@ class MainActivity : Activity() {
         return JSONObject(text)
     }
 
+    // شناسه پایدار دستگاه برای محدودیت تعداد دستگاه در سمت سرور
+    private fun vipDeviceId(): String {
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+        val digest = MessageDigest.getInstance("SHA-256").digest(androidId.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     private fun vipLogin() {
         val u = vUser.text.toString().trim()
         val pw = vPass.text.toString()
@@ -815,7 +826,7 @@ class MainActivity : Activity() {
         vipMsg("در حال ورود...")
         Thread {
             try {
-                val r = vipCall("login", "username" to u, "password" to pw)
+                val r = vipCall("login", "username" to u, "password" to pw, "device_id" to vipDeviceId())
                 runOnUiThread {
                     if (r.optBoolean("ok")) {
                         vipToken = r.getString("token")
@@ -909,9 +920,9 @@ class MainActivity : Activity() {
         vAdminBtn.visibility = if (vipRole == "admin") View.VISIBLE else View.GONE
         val plan = when (vipPlan) { "daily" -> "روزانه"; "monthly" -> "ماهانه"; "custom" -> "دلخواه"; "admin" -> "مدیر"; else -> vipPlan }
         vStat.text = when {
-            vipExpired -> "👤 $vipUser\n⛔ اشتراک $plan تمام شده؛ برای تمدید روی «تمدید» بزن"
-            vipRole == "admin" -> "👤 $vipUser · مدیر (بدون محدودیت زمانی)"
-            else -> "👤 $vipUser · اشتراک $plan\n⏳ باقی‌مانده: " + fmtRemain(vipExp - (System.currentTimeMillis() / 1000 + vipSkew))
+            vipExpired -> " $vipUser\n اشتراک $plan تمام شده؛ برای تمدید روی «تمدید» بزن"
+            vipRole == "admin" -> " $vipUser · مدیر (بدون محدودیت زمانی)"
+            else -> " $vipUser · اشتراک $plan\n⏳ باقی‌مانده: " + fmtRemain(vipExp - (System.currentTimeMillis() / 1000 + vipSkew))
         }
         vStat.setTextColor(if (vipExpired) RED else WHITE)
     }
@@ -987,7 +998,7 @@ class MainActivity : Activity() {
     private fun speedTest() {
         if (speedBusy.get()) { speedCancel = true; phaseTv.text = "در حال توقف..."; return }
         speedBusy.set(true); speedCancel = false
-        speedBtn.text = "⏹ توقف تست"
+        speedBtn.text = "توقف تست"
         listOf(pingTv, jitTv, dnsTv, dlTv, ulTv, srvTv).forEach { it.text = "—" }
         gauge.reset("ms", AMBER)
         val dnsIp = activeDns
@@ -1053,8 +1064,8 @@ class MainActivity : Activity() {
                 val er = err
                 val cancelled = speedCancel
                 runOnUiThread {
-                    speedBtn.text = "▶ شروع تست سرعت"
-                    phaseTv.text = er ?: if (cancelled) "متوقف شد" else "تمام شد ✅"
+                    speedBtn.text = "شروع تست سرعت"
+                    phaseTv.text = er ?: if (cancelled) "متوقف شد" else "تمام شد "
                 }
             }
         }.start()
