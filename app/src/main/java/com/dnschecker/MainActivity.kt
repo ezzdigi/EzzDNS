@@ -406,7 +406,7 @@ class MainActivity : Activity() {
         p.addView(status)
 
         // سرتیتر نتایج
-        listInfo = txt(L("DNSهای سالم با ms اینجا نشان داده می‌شوند", "Healthy DNS with ms will appear here"), 12f, MUT)
+        listInfo = txt(L("DNSهای سالم با رنگ کیفیت اینجا نشان داده می‌شوند", "Healthy DNS with a quality color will appear here"), 12f, MUT)
         listInfo.layoutParams = lp(top = 8)
         p.addView(listInfo)
 
@@ -430,7 +430,7 @@ class MainActivity : Activity() {
         p.addView(btn(L("شروع تست لیست", "Start list test"), ACC2, 14) {
             if (!busy) { select(0); start(parse(box.text.toString())) }
         })
-        p.addView(txt(L("انتخاب IPv4/IPv6 از تب «تست» خوانده می‌شود و نتیجه‌ها همان‌جا (با ms) نمایش داده می‌شوند.", "The IPv4/IPv6 choice is read from the “Test” tab, and results are shown there (with ms)."), 12f, MUT)
+        p.addView(txt(L("انتخاب IPv4/IPv6 از تب «تست» خوانده می‌شود و نتیجه‌ها همان‌جا نمایش داده می‌شوند.", "The IPv4/IPv6 choice is read from the “Test” tab, and results are shown there."), 12f, MUT)
             .apply { layoutParams = lp(top = 8) })
     }
 
@@ -463,13 +463,13 @@ class MainActivity : Activity() {
         val (c3, t3) = stat(L("پاسخ DNS", "DNS reply")); dnsTv = t3
         val (c4, t4) = stat(L("دانلود", "Download")); dlTv = t4
         val (c5, t5) = stat(L("آپلود", "Upload")); ulTv = t5
-        val (c6, t6) = stat(L("سرور تست", "Test server")); srvTv = t6
+        val (c6, t6) = stat(L("پکت لاس", "Packet loss")); srvTv = t6
         p.addView(statRow(c1, c2, c3))
         p.addView(statRow(c4, c5, c6))
 
         speedBtn = btn(L("شروع تست سرعت", "Start speed test"), ACC2, 14) { speedTest() }
         p.addView(speedBtn)
-        p.addView(txt(L("تست با سرور Cloudflare انجام می‌شود. بعد از اتصال به یک DNS، تست را بگیر تا سرعت با همان DNS سنجیده شود.", "The test uses a Cloudflare server. Connect to a DNS first, then run the test to measure speed with that DNS."), 12f, MUT)
+        p.addView(txt(L("پینگ، دانلود و آپلود با سرور Cloudflare سنجیده می‌شود. پکت لاس با ۲۰ بسته‌ی UDP به DNS انتخابی (یا 1.1.1.1 اگر وصل نیستی) محاسبه می‌شود. بعد از اتصال به یک DNS، تست را بگیر تا نتیجه با همان DNS باشد.", "Ping, download and upload are measured against a Cloudflare server. Packet loss is calculated from 20 UDP probes sent to the selected DNS (or 1.1.1.1 if not connected). Connect to a DNS first so the result reflects it."), 12f, MUT)
             .apply { layoutParams = lp(top = 8) })
     }
 
@@ -534,11 +534,11 @@ class MainActivity : Activity() {
         p.addView(guideCard(L("شروع سریع", "Quick start"), L(
             "۱) در تب «تست» منبع و کشور را انتخاب کن؛ برای شروع «همه‌ی منابع» و «ترکیه» مناسب است.\n" +
             "۲) روی «دریافت DNS سالم و تست» بزن و صبر کن نوار پیشرفت تمام شود.\n" +
-            "۳) در نتایج، سریع‌ترین‌ها بالا هستند؛ عدد ms کمتر یعنی پاسخ سریع‌تر. روی یکی بزن تا انتخاب شود.\n" +
+            "۳) در نتایج، سریع‌ترین‌ها بالا هستند؛ کنار هرکدام یک نقطه‌ی رنگی می‌بینی: سبز یعنی عالی، زرد یعنی خوب، قرمز یعنی نامناسب. روی یکی بزن تا انتخاب شود.\n" +
             "۴) در تب «اتصال/سرعت» روی «اتصال» بزن. بار اول اندروید اجازه‌ی VPN می‌خواهد؛ تأیید کن.",
             "1) In the “Test” tab pick a source and country; “All sources” and “Turkey” are a good start.\n" +
             "2) Tap “Fetch healthy DNS & test” and wait for the progress bar to finish.\n" +
-            "3) Fastest results are on top; a lower ms means a faster reply. Tap one to select it.\n" +
+            "3) Fastest results are on top; each has a colored dot: green is excellent, yellow is good, red is not suitable. Tap one to select it.\n" +
             "4) In the “Connect” tab tap “Connect”. The first time, Android asks for VPN permission; accept it.")))
         p.addView(guideCard(L("چرا اجازه‌ی VPN؟", "Why the VPN permission?"), L(
             "اتصال با یک VPN محلی روی خود گوشی کار می‌کند و فقط درخواست‌های DNS را به DNS انتخابی می‌فرستد. بقیه‌ی اینترنت مثل قبل و مستقیم کار می‌کند و از هیچ سروری رد نمی‌شود.",
@@ -550,8 +550,8 @@ class MainActivity : Activity() {
             "لیست DNS خودت را (هر خط یک آی‌پی) بنویس یا فایل txt وارد کن، مهلت و تعداد تست هم‌زمان را تنظیم کن و «شروع تست لیست» را بزن. نتایج در تب «تست» نمایش داده می‌شوند.",
             "Type your own DNS list (one IP per line) or import a txt file, set the timeout and concurrent tests, then tap “Start list test”. Results appear in the “Test” tab.")))
         p.addView(guideCard("DNS VIP", L(
-            "با نام کاربری و رمز اشتراکت وارد شو، منطقه را انتخاب کن و «تست و نمایش DNSهای سالم» را بزن. اشتراک با اولین ورود شروع می‌شود. برای خرید یا تمدید از دکمه‌های همان تب استفاده کن.",
-            "Log in with your subscription username and password, pick a region and tap “Test & show healthy DNS”. Your subscription starts at first login. Use the buttons in that tab to buy or renew.")))
+            "با نام کاربری و رمز اشتراکت وارد شو، منطقه را انتخاب کن و «تست بهترین DNS شخصی» را بزن. اشتراک با اولین ورود شروع می‌شود. برای خرید یا تمدید از دکمه‌های همان تب استفاده کن.",
+            "Log in with your subscription username and password, pick a region and tap “Test best personal DNS”. Your subscription starts at first login. Use the buttons in that tab to buy or renew.")))
         p.addView(guideCard(L("تست سرعت", "Speed test"), L(
             "بعد از اتصال به یک DNS، در تب «اتصال/سرعت» تست سرعت را بزن تا پینگ، جیتر، پاسخ DNS، دانلود و آپلود با همان DNS سنجیده شود. با دکمه‌ی «توقف تست» می‌توانی وسط کار متوقفش کنی.",
             "After connecting to a DNS, run the speed test in the “Connect” tab to measure ping, jitter, DNS reply, download and upload with that DNS. Use “Stop test” to cancel midway.")))
@@ -566,12 +566,12 @@ class MainActivity : Activity() {
             "• اگر بعد از اتصال اینترنت قطع شد، «قطع اتصال» را بزن و DNS دیگری انتخاب کن.\n" +
             "• اگر نتیجه‌ای پیدا نشد، منبع یا کشور را عوض کن یا در تب «ورودی» مهلت را بیشتر کن.\n" +
             "• اگر اینترنتت IPv6 ندارد، تیک IPv6 را بردار.\n" +
-            "• برای بازی، DNS با کمترین ms را انتخاب کن و در ساعت‌های مختلف دوباره تست کن.\n" +
+            "• برای بازی، DNS سبز را انتخاب کن و در ساعت‌های مختلف دوباره تست کن.\n" +
             "• برای کمک، از دکمه‌های پشتیبانی بالای صفحه استفاده کن.",
             "• If the internet stops after connecting, tap “Disconnect” and pick another DNS.\n" +
             "• If nothing is found, change the source or country, or raise the timeout in the “Input” tab.\n" +
             "• If your internet has no IPv6, uncheck IPv6.\n" +
-            "• For gaming, pick the DNS with the lowest ms and test again at different times.\n" +
+            "• For gaming, pick a green DNS and test again at different times.\n" +
             "• For help, use the support buttons at the top of the screen.")))
     }
 
@@ -796,6 +796,16 @@ class MainActivity : Activity() {
         if (::mainT.isInitialized && !busy && mainT.good.isNotEmpty()) show(mainT)
     }
 
+    // تبدیل ms به امتیاز ۱ تا ۱۰۰ (۸۰ms ≈ ۷۰، ۲۰۰ms ≈ ۴۰، ۵۰۰ms ≈ ۱)؛ مرتب‌سازی همچنان با ms است
+    private fun scoreOf(ms: Int): Int {
+        val v = when {
+            ms <= 80 -> 100.0 - ms * 30.0 / 80.0
+            ms <= 200 -> 70.0 - (ms - 80) * 30.0 / 120.0
+            else -> 40.0 - (ms - 200) * 40.0 / 300.0
+        }
+        return Math.round(v).toInt().coerceIn(1, 100)
+    }
+
     // نتایج با «اسم» نمایش داده می‌شوند، نه آی‌پی؛ صفحه‌ی اول فقط ۲ مورد و DNS VIP حداکثر ۱۵ مورد
     private fun show(t: TestTarget = mainT) {
         t.out.removeAllViews()
@@ -825,10 +835,17 @@ class MainActivity : Activity() {
             top.addView(TextView(this).apply {
                 text = name; textSize = 15f; setTextColor(TXT); typeface = Typeface.DEFAULT_BOLD
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            top.addView(TextView(this).apply {
-                text = "$ms ms"; textSize = 14f; setTextColor(if (ms < 80) GREEN else if (ms < 200) AMBER else RED)
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            // به جای ms: فقط نقطه‌ی رنگی و برچسب (بدون هیچ عددی)؛ سبز = عالی، زرد = خوب، قرمز = نامناسب
+            val sc = scoreOf(ms)
+            val scColor = if (sc >= 70) GREEN else if (sc >= 40) AMBER else RED
+            val scLabel = if (sc >= 70) L("عالی", "Excellent") else if (sc >= 40) L("خوب", "Good") else L("نامناسب", "Not suitable")
+            val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            right.addView(TextView(this).apply {
+                text = "●"; textSize = 20f; setTextColor(scColor); typeface = Typeface.DEFAULT_BOLD
+                layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER
             })
+            right.addView(TextView(this).apply { text = scLabel; textSize = 11f; setTextColor(scColor); gravity = Gravity.CENTER })
+            top.addView(right)
             row.addView(top)
             val m = if (t === mainT) t.meta[ip] else null
             if (!m.isNullOrBlank() && m != base) row.addView(txt(m, 12f, MUT))
@@ -941,14 +958,14 @@ class MainActivity : Activity() {
         vAcc.addView(vAdminBtn)
         vRegion = spin(listOf("—"))
         vAcc.addView(vRegion)
-        vAcc.addView(btn(L(" تست و نمایش DNSهای سالم", "Test & show healthy DNS"), ACC2, 8) { vipTest() })
+        vAcc.addView(btn(L("تست بهترین DNS شخصی", "Test best personal DNS"), ACC2, 8) { vipTest() })
         vBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             progressTintList = ColorStateList.valueOf(ACC); layoutParams = lp(top = 8)
         }
         vAcc.addView(vBar)
         vStatus = txt(L("آماده", "Ready"), 13f); vStatus.layoutParams = lp(top = 2)
         vAcc.addView(vStatus)
-        vInfo = txt(L("بعد از تست، DNSهای سالم با ms اینجا نشان داده می‌شوند", "After the test, healthy DNS with ms appear here"), 12f, MUT)
+        vInfo = txt(L("بعد از تست، DNSهای سالم با رنگ کیفیت اینجا نشان داده می‌شوند", "After the test, healthy DNS with a quality color appear here"), 12f, MUT)
         vInfo.layoutParams = lp(top = 6)
         vAcc.addView(vInfo)
         vOut = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1120,7 +1137,7 @@ class MainActivity : Activity() {
         vipToken = null; vipExpired = false; vipRole = ""; vipRegions = emptyMap(); vipKeys = emptyList()
         vipPrefs.edit().remove("token").apply()
         vipGood.clear(); vipMeta.clear(); vipBase.clear(); vOut.removeAllViews()
-        vInfo.text = L("بعد از تست، DNSهای سالم با ms اینجا نشان داده می‌شوند", "After the test, healthy DNS with ms appear here")
+        vInfo.text = L("بعد از تست، DNSهای سالم با رنگ کیفیت اینجا نشان داده می‌شوند", "After the test, healthy DNS with a quality color appear here")
         vStatus.text = L("آماده", "Ready")
         vipRender()
         if (msg != null) vipMsg(msg, RED)
@@ -1179,23 +1196,22 @@ class MainActivity : Activity() {
 
     // دامنه‌ها فقط داخل برنامه‌اند و هیچ‌جا به کاربر نشان داده نمی‌شوند
     private val coreDomain = "google.com"
-    private val extraDomains = listOf(
-        "youtube.com", "instagram.com", "callofduty.com", "pubgmobile.com",
+    private val extraDomains = listOf("youtube.com", "instagram.com")      // سرویس‌ها: حداقل یکی جواب بدهد
+    private val gameDomains = listOf(                                        // بازی‌ها: همه باید جواب بدهند
+        "callofduty.com", "www.callofduty.com", "pubgmobile.com",
         "freefiremobile.com", "epicgames.com", "playvalorant.com"
     )
 
     // بررسی کامل قبل از نمایش: (۱) دامنه‌ی اصلی و speed.cloudflare.com جواب درست بدهند، (۲) به آی‌پیِ جوابِ Cloudflare واقعاً
-    // بشود وصل شد (TCP 443)، (۳) حداقل نیمی از دامنه‌های دیگر (سرویس‌ها و بازی‌ها) هم جواب بدهند. خروجی: میانگین ms
+    // بشود وصل شد (TCP 443)، (۳) همه‌ی دامنه‌های بازی جواب بدهند و حداقل یکی از سرویس‌های دیگر.
+    // خروجی: فقط ms دامنه‌ی اصلی؛ بقیه فقط برای فیلتر سالم/ناسالم‌اند و در ms حساب نمی‌شوند
     private fun verify(ip: String, to: Int, tcpCheck: Boolean): Int {
         val a = ask(ip, coreDomain, to) ?: return -1
         val b = ask(ip, "speed.cloudflare.com", to) ?: return -1
         if (tcpCheck && !tcpOk(b.ip, 443, 2500)) return -1
-        var sum = a.ms; var n = 1; var fail = 0
-        for (d in extraDomains) {
-            val r = ask(ip, d, to)
-            if (r != null) { sum += r.ms; n++ } else if (++fail * 2 > extraDomains.size) return -1
-        }
-        return sum / n
+        for (d in gameDomains) if (ask(ip, d, to) == null) return -1
+        if (extraDomains.none { ask(ip, it, to) != null }) return -1
+        return a.ms
     }
 
     // ---------- تست سرعت (مثل Speedtest: پینگ، دانلود، آپلود) ----------
@@ -1203,7 +1219,7 @@ class MainActivity : Activity() {
         if (speedBusy.get()) { speedCancel = true; phaseTv.text = L("در حال توقف...", "Stopping..."); return }
         speedBusy.set(true); speedCancel = false
         speedBtn.text = L("توقف تست", "Stop test")
-        listOf(pingTv, jitTv, dnsTv, dlTv, ulTv, srvTv).forEach { it.text = "—" }
+        listOf(pingTv, jitTv, dnsTv, dlTv, ulTv, srvTv).forEach { it.text = "—"; it.setTextColor(TXT) }
         gauge.reset("ms", AMBER)
         val dnsIp = activeDns
         Thread {
@@ -1220,7 +1236,6 @@ class MainActivity : Activity() {
                 // پینگ و جیتر (درخواست اول برای گرم‌شدن اتصال حساب نمی‌شود)
                 runOnUiThread { phaseTv.text = L("سنجش پینگ...", "Measuring ping...") }
                 val pings = ArrayList<Int>()
-                var colo = ""
                 for (i in 0 until 9) {
                     if (speedCancel) break
                     val c = URL("https://speed.cloudflare.com/__down?bytes=0").openConnection() as HttpURLConnection
@@ -1228,9 +1243,7 @@ class MainActivity : Activity() {
                     val t0 = System.nanoTime()
                     c.inputStream.use { s -> val bb = ByteArray(512); while (s.read(bb) >= 0) { } }
                     val ms = ((System.nanoTime() - t0) / 1_000_000).toInt()
-                    if (i == 0) {
-                        colo = c.getHeaderField("cf-meta-colo") ?: ""
-                    } else {
+                    if (i > 0) {
                         pings.add(ms)
                         runOnUiThread { gauge.update(ms.toFloat(), "ms", AMBER) }
                     }
@@ -1241,11 +1254,27 @@ class MainActivity : Activity() {
                 var jit = 0.0
                 for (k in 1 until pings.size) jit += Math.abs(pings[k] - pings[k - 1]).toDouble()
                 jit = if (pings.size > 1) jit / (pings.size - 1) else 0.0
-                val srv = if (colo.isNotEmpty()) "Cloudflare $colo" else "Cloudflare"
                 runOnUiThread {
                     pingTv.text = "$best ms"
                     jitTv.text = String.format(Locale.US, "%.0f ms", jit)
-                    srvTv.text = srv
+                }
+
+                // پکت لاس: ۲۰ بسته‌ی UDP (کوئری DNS) به DNS فعال (یا 1.1.1.1 اگر وصل نیستی)؛ بی‌جوابی یعنی گم‌شدن بسته
+                runOnUiThread { phaseTv.text = L("سنجش پکت لاس...", "Measuring packet loss...") }
+                val lossTarget = dnsIp ?: "1.1.1.1"
+                val probes = 20
+                var lost = 0
+                for (i in 0 until probes) {
+                    if (speedCancel) break
+                    if (ask(lossTarget, coreDomain, 1000) == null) lost++
+                    try { Thread.sleep(100) } catch (e: Exception) { }
+                }
+                if (speedCancel) return@Thread
+                val loss = lost * 100.0 / probes
+                val lossColor = if (lost == 0) GREEN else if (loss < 5.0) AMBER else RED
+                runOnUiThread {
+                    srvTv.text = String.format(Locale.US, "%.0f%%", loss)
+                    srvTv.setTextColor(lossColor)
                 }
 
                 // دانلود
