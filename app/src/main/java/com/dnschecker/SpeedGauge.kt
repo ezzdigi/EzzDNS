@@ -1,6 +1,7 @@
 package com.dnschecker
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -39,6 +40,8 @@ class SpeedGauge(c: Context) : View(c) {
     }
 
     override fun onDraw(cv: Canvas) {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_NO
+        val ink = if (night) Color.WHITE else Color.parseColor("#0F172A")
         val w = width.toFloat()
         val h = height.toFloat()
         val stroke = min(w, h) * 0.07f
@@ -51,7 +54,7 @@ class SpeedGauge(c: Context) : View(c) {
         p.style = Paint.Style.STROKE
         p.strokeWidth = stroke
         p.strokeCap = Paint.Cap.ROUND
-        p.color = Color.parseColor("#263B61")
+        p.color = Color.parseColor(if (night) "#263B61" else "#D3DCEC")
         cv.drawArc(r, 135f, 270f, false, p)
 
         val frac = (v / maxV).coerceIn(0f, 1f)
@@ -70,17 +73,17 @@ class SpeedGauge(c: Context) : View(c) {
         val px = cx + rad * cos(ang).toFloat()
         val py = cy + rad * sin(ang).toFloat()
         p.style = Paint.Style.FILL
-        p.color = Color.WHITE
+        p.color = ink
         cv.drawCircle(px, py, stroke * 0.32f, p)
 
         p.textAlign = Paint.Align.CENTER
-        p.color = Color.WHITE
+        p.color = ink
         p.typeface = Typeface.DEFAULT_BOLD
         p.textSize = d * 0.26f
         cv.drawText(fmt(v), cx, cy + d * 0.07f, p)
 
         p.typeface = Typeface.DEFAULT
-        p.color = Color.parseColor("#9AA7C7")
+        p.color = Color.parseColor(if (night) "#9AA7C7" else "#5B6B8C")
         p.textSize = d * 0.09f
         cv.drawText(unit, cx, cy + d * 0.21f, p)
 
