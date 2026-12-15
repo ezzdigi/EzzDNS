@@ -1196,21 +1196,24 @@ class MainActivity : Activity() {
 
     // دامنه‌ها فقط داخل برنامه‌اند و هیچ‌جا به کاربر نشان داده نمی‌شوند
     private val coreDomain = "google.com"
-    private val extraDomains = listOf("youtube.com", "instagram.com")      // سرویس‌ها: حداقل یکی جواب بدهد
-    private val gameDomains = listOf(                                        // بازی‌ها: همه باید جواب بدهند
-        "callofduty.com", "www.callofduty.com", "pubgmobile.com",
+    private val checkDomains = listOf(      // سرویس‌ها و بازی‌ها
+        "youtube.com", "instagram.com", "callofduty.com", "www.callofduty.com", "pubgmobile.com",
         "freefiremobile.com", "epicgames.com", "playvalorant.com"
     )
 
-    // بررسی کامل قبل از نمایش: (۱) دامنه‌ی اصلی و speed.cloudflare.com جواب درست بدهند، (۲) به آی‌پیِ جوابِ Cloudflare واقعاً
-    // بشود وصل شد (TCP 443)، (۳) همه‌ی دامنه‌های بازی جواب بدهند و حداقل یکی از سرویس‌های دیگر.
-    // خروجی: فقط ms دامنه‌ی اصلی؛ بقیه فقط برای فیلتر سالم/ناسالم‌اند و در ms حساب نمی‌شوند
+    // بررسی قبل از نمایش: (۱) دامنه‌ی اصلی و speed.cloudflare.com جواب درست بدهند، (۲) به آی‌پیِ جوابِ Cloudflare واقعاً
+    // بشود وصل شد (TCP 443)، (۳) حداقل ۲ دامنه از دامنه‌های سرویس/بازی جواب بدهند (شرط خیلی ملایم؛ فقط DNSهایی که
+    // تقریباً همه‌ی آن‌ها را بلاک کرده‌اند رد می‌شوند). خروجی: فقط ms دامنه‌ی اصلی
+    private val minPass = 2
     private fun verify(ip: String, to: Int, tcpCheck: Boolean): Int {
         val a = ask(ip, coreDomain, to) ?: return -1
         val b = ask(ip, "speed.cloudflare.com", to) ?: return -1
         if (tcpCheck && !tcpOk(b.ip, 443, 2500)) return -1
-        for (d in gameDomains) if (ask(ip, d, to) == null) return -1
-        if (extraDomains.none { ask(ip, it, to) != null }) return -1
+        var ok = 0; var fail = 0
+        for (d in checkDomains) {
+            if (ask(ip, d, to) != null) { if (++ok >= minPass) break }
+            else if (++fail > checkDomains.size - minPass) return -1
+        }
         return a.ms
     }
 
